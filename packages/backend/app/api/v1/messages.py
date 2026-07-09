@@ -59,6 +59,7 @@ class ParticipantInfo(BaseModel):
 class ThreadResponse(BaseModel):
     id: UUID
     application_id: Optional[UUID] = None
+    lead_id: Optional[UUID] = None
     created_at: datetime
     last_message: Optional[MessageResponse] = None
     participants: List[ParticipantInfo] = []
@@ -72,6 +73,10 @@ class ThreadResponse(BaseModel):
 
     @field_serializer("application_id")
     def serialize_application_id(self, v: Optional[UUID]) -> Optional[str]:
+        return str(v) if v else None
+
+    @field_serializer("lead_id")
+    def serialize_lead_id(self, v: Optional[UUID]) -> Optional[str]:
         return str(v) if v else None
 
     @field_serializer("created_at")
@@ -158,6 +163,7 @@ async def list_threads(
             threads.append({
                 "id": str(thread.id),
                 "application_id": str(thread.application_id) if thread.application_id else None,
+                "lead_id": str(thread.lead_id) if thread.lead_id else None,
                 "created_at": thread.created_at,
                 "last_message": last_message,
                 "participants": participants,

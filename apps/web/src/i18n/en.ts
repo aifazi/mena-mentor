@@ -675,6 +675,17 @@ export const en = {
       empty: 'No assigned leads',
       anonymous: 'Anonymous',
     },
+    chat: {
+      back: 'Back to Requests',
+      title: 'Conversation',
+      noThread: 'No conversation yet. It will start once a consultant is assigned to your request.',
+      empty: 'No messages yet. Send the first message below.',
+      placeholder: 'Type your message...',
+      send: 'Send',
+      sending: 'Sending...',
+      you: 'You',
+      loadFailed: 'Failed to load conversation.',
+    },
   },
   userPortal: {
     account: 'Account',
