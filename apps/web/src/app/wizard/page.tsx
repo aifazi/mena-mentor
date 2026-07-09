@@ -4,15 +4,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
+import { useI18n } from '@/i18n';
 import { ParticleBackground } from '@/components/layout/particle-background';
 import { SectionHeader } from '@/components/layout/section';
 import { AnimatedGlowRing, AnimatedCheckmark } from '@/components/ui/animated-icons';
-
-const steps = [
-  { num: '1', title: 'Business Profile', desc: 'Tell us about your business activity and goals.' },
-  { num: '2', title: 'Requirements', desc: 'Visa, office, timeline, and budget preferences.' },
-  { num: '3', title: 'Your Details', desc: 'Contact information for your personalized plan.' },
-];
 
 type FormData = {
   nationality: string;
@@ -63,13 +58,21 @@ export default function WizardPage() {
   const [loading, setLoading] = useState(false);
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [error, setError] = useState('');
+  const { t } = useI18n();
+  const tw = t.wizard;
+  const tf = tw.fields;
+  const steps = tw.steps.map((s, i) => ({ num: String(i + 1), title: s.title, desc: s.desc }));
 
-  const update = (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [field]: e.target.value }));
+  const update =
+    (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      setForm((f) => ({ ...f, [field]: e.target.value }));
 
   const canNext = () => {
     if (step === 0) return form.nationality && form.current_location && form.business_activity;
-    if (step === 1) return form.visa_required && form.office_requirement && form.budget_range && form.target_timeline;
+    if (step === 1)
+      return (
+        form.visa_required && form.office_requirement && form.budget_range && form.target_timeline
+      );
     return form.full_name && form.email && form.phone;
   };
 
@@ -80,7 +83,7 @@ export default function WizardPage() {
       const { data } = await api.post('/wizard/submit', form);
       setRecommendation(data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Something went wrong. Please try again.');
+      setError(err.response?.data?.detail || tw.error);
     } finally {
       setLoading(false);
     }
@@ -93,36 +96,42 @@ export default function WizardPage() {
         <section className="relative min-h-screen flex items-center pt-24 pb-12">
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/80 to-background pointer-events-none" />
           <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <SectionHeader title="Your Personalized Plan" subtitle="Based on your responses, here is our recommendation." />
+            <SectionHeader title={tw.result.title} subtitle={tw.result.subtitle} />
 
             <div className="glass-card p-8 md:p-10 space-y-8">
               <div className="text-center">
                 <div className="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center mx-auto mb-4">
                   <AnimatedCheckmark className="text-white w-7 h-7" />
                 </div>
-                <h2 className="text-2xl font-bold mb-2 capitalize">{recommendation.setup_type.replace('_', ' ')}</h2>
+                <h2 className="text-2xl font-bold mb-2 capitalize">
+                  {recommendation.setup_type.replace('_', ' ')}
+                </h2>
                 <p className="text-sm text-muted-foreground">{recommendation.explanation}</p>
               </div>
 
-              {recommendation.recommended_free_zones && recommendation.recommended_free_zones.length > 0 && (
-                <div>
-                  <h3 className="font-semibold mb-3">Recommended Free Zones</h3>
-                  <div className="space-y-3">
-                    {recommendation.recommended_free_zones.map((fz) => (
-                      <div key={fz.name} className="glass-card p-4 flex items-center justify-between">
-                        <div>
-                          <div className="font-medium text-sm">{fz.name}</div>
-                          <div className="text-xs text-muted-foreground">{fz.emirate}</div>
+              {recommendation.recommended_free_zones &&
+                recommendation.recommended_free_zones.length > 0 && (
+                  <div>
+                    <h3 className="font-semibold mb-3">{tw.result.freeZones}</h3>
+                    <div className="space-y-3">
+                      {recommendation.recommended_free_zones.map((fz) => (
+                        <div
+                          key={fz.name}
+                          className="glass-card p-4 flex items-center justify-between"
+                        >
+                          <div>
+                            <div className="font-medium text-sm">{fz.name}</div>
+                            <div className="text-xs text-muted-foreground">{fz.emirate}</div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {recommendation.required_documents.length > 0 && (
                 <div>
-                  <h3 className="font-semibold mb-3">Required Documents</h3>
+                  <h3 className="font-semibold mb-3">{tw.result.requiredDocs}</h3>
                   <ul className="space-y-2">
                     {recommendation.required_documents.map((doc) => (
                       <li key={doc} className="flex items-center gap-2 text-sm">
@@ -139,13 +148,17 @@ export default function WizardPage() {
                   href="/contact"
                   className="bg-primary text-primary-foreground px-8 py-3 rounded-full text-sm font-medium hover:bg-primary/90 transition-all text-center"
                 >
-                  {recommendation.next_step || 'Talk to an Expert'}
+                  {recommendation.next_step || tw.result.talkToExpert}
                 </Link>
                 <button
-                  onClick={() => { setRecommendation(null); setStep(0); setForm(initialForm); }}
+                  onClick={() => {
+                    setRecommendation(null);
+                    setStep(0);
+                    setForm(initialForm);
+                  }}
                   className="border border-border px-8 py-3 rounded-full text-sm font-medium hover:bg-muted transition-all"
                 >
-                  Start Over
+                  {tw.result.startOver}
                 </button>
               </div>
             </div>
@@ -165,13 +178,22 @@ export default function WizardPage() {
           <div className="flex items-center justify-center gap-3 mb-10">
             {steps.map((s, i) => (
               <div key={s.num} className="flex items-center gap-3">
-                <div className={cn(
-                  'w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all',
-                  i <= step ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                )}>
+                <div
+                  className={cn(
+                    'w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all',
+                    i <= step
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground'
+                  )}
+                >
                   {i < step ? <AnimatedCheckmark className="w-4 h-4 text-white" /> : s.num}
                 </div>
-                <span className={cn('text-xs hidden sm:block', i <= step ? 'text-foreground' : 'text-muted-foreground')}>
+                <span
+                  className={cn(
+                    'text-xs hidden sm:block',
+                    i <= step ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
                   {s.title}
                 </span>
                 {i < steps.length - 1 && <div className="w-8 h-px bg-border" />}
@@ -179,10 +201,7 @@ export default function WizardPage() {
             ))}
           </div>
 
-          <SectionHeader
-            title={steps[step].title}
-            subtitle={steps[step].desc}
-          />
+          <SectionHeader title={steps[step].title} subtitle={steps[step].desc} />
 
           <div className="glass-card p-8 md:p-10">
             {error && (
@@ -194,45 +213,61 @@ export default function WizardPage() {
             {step === 0 && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Nationality</label>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.nationality}
+                  </label>
                   <input
                     value={form.nationality}
                     onChange={update('nationality')}
                     className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
-                    placeholder="e.g. UAE, UK, India"
+                    placeholder={tf.nationalityPlaceholder}
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Current Location</label>
-                  <select value={form.current_location} onChange={update('current_location')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                    <option value="">Select...</option>
-                    <option value="uae_resident">UAE Resident</option>
-                    <option value="outside_uae">Outside UAE</option>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.currentLocation}
+                  </label>
+                  <select
+                    value={form.current_location}
+                    onChange={update('current_location')}
+                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="">{tw.select}</option>
+                    <option value="uae_resident">{tf.uaeResident}</option>
+                    <option value="outside_uae">{tf.outsideUae}</option>
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Business Activity</label>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.businessActivity}
+                  </label>
                   <input
                     value={form.business_activity}
                     onChange={update('business_activity')}
                     className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
-                    placeholder="e.g. Trading, Consulting, E-commerce"
+                    placeholder={tf.businessActivityPlaceholder}
                   />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Shareholders</label>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {tf.shareholders}
+                    </label>
                     <input
-                      type="number" min={1}
+                      type="number"
+                      min={1}
                       value={form.number_of_shareholders}
                       onChange={update('number_of_shareholders')}
                       className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Employees Planned</label>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {tf.employees}
+                    </label>
                     <input
-                      type="number" min={0}
+                      type="number"
+                      min={0}
                       value={form.number_of_employees_planned}
                       onChange={update('number_of_employees_planned')}
                       className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
@@ -245,58 +280,88 @@ export default function WizardPage() {
             {step === 1 && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Visa Required?</label>
-                  <select value={form.visa_required} onChange={update('visa_required')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                    <option value="">Select...</option>
-                    <option value="yes">Yes</option>
-                    <option value="no">No</option>
-                    <option value="unsure">Not Sure</option>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.visaRequired}
+                  </label>
+                  <select
+                    value={form.visa_required}
+                    onChange={update('visa_required')}
+                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="">{tw.select}</option>
+                    <option value="yes">{tf.yes}</option>
+                    <option value="no">{tf.no}</option>
+                    <option value="unsure">{tf.notSure}</option>
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Office Requirement</label>
-                  <select value={form.office_requirement} onChange={update('office_requirement')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                    <option value="">Select...</option>
-                    <option value="physical">Physical Office</option>
-                    <option value="flexi_desk">Flexi Desk / Coworking</option>
-                    <option value="no_office">No Office Needed</option>
-                    <option value="unsure">Not Sure</option>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.officeRequirement}
+                  </label>
+                  <select
+                    value={form.office_requirement}
+                    onChange={update('office_requirement')}
+                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="">{tw.select}</option>
+                    <option value="physical">{tf.physicalOffice}</option>
+                    <option value="flexi_desk">{tf.flexiDesk}</option>
+                    <option value="no_office">{tf.noOffice}</option>
+                    <option value="unsure">{tf.notSure}</option>
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Preferred Emirate (optional)</label>
-                  <select value={form.preferred_emirate} onChange={update('preferred_emirate')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                    <option value="">No preference</option>
-                    <option value="dubai">Dubai</option>
-                    <option value="abu_dhabi">Abu Dhabi</option>
-                    <option value="sharjah">Sharjah</option>
-                    <option value="ajman">Ajman</option>
-                    <option value="ras_al_khaimah">Ras Al Khaimah</option>
-                    <option value="fujairah">Fujairah</option>
-                    <option value="umm_al_quwain">Umm Al Quwain</option>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.preferredEmirate}
+                  </label>
+                  <select
+                    value={form.preferred_emirate}
+                    onChange={update('preferred_emirate')}
+                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="">{tf.noPreference}</option>
+                    <option value="dubai">{tf.dubai}</option>
+                    <option value="abu_dhabi">{tf.abuDhabi}</option>
+                    <option value="sharjah">{tf.sharjah}</option>
+                    <option value="ajman">{tf.ajman}</option>
+                    <option value="ras_al_khaimah">{tf.rasAlKhaimah}</option>
+                    <option value="fujairah">{tf.fujairah}</option>
+                    <option value="umm_al_quwain">{tf.ummAlQuwain}</option>
                   </select>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Budget Range</label>
-                    <select value={form.budget_range} onChange={update('budget_range')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                      <option value="">Select...</option>
-                      <option value="under_10k">Under AED 10,000</option>
-                      <option value="10k_25k">AED 10,000 - 25,000</option>
-                      <option value="25k_50k">AED 25,000 - 50,000</option>
-                      <option value="50k_100k">AED 50,000 - 100,000</option>
-                      <option value="over_100k">Over AED 100,000</option>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {tf.budgetRange}
+                    </label>
+                    <select
+                      value={form.budget_range}
+                      onChange={update('budget_range')}
+                      className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                    >
+                      <option value="">{tw.select}</option>
+                      <option value="under_10k">{tf.under10k}</option>
+                      <option value="10k_25k">{tf.budget10k25k}</option>
+                      <option value="25k_50k">{tf.budget25k50k}</option>
+                      <option value="50k_100k">{tf.budget50k100k}</option>
+                      <option value="over_100k">{tf.over100k}</option>
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Target Timeline</label>
-                    <select value={form.target_timeline} onChange={update('target_timeline')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                      <option value="">Select...</option>
-                      <option value="immediate">ASAP</option>
-                      <option value="1_month">Within 1 Month</option>
-                      <option value="3_months">Within 3 Months</option>
-                      <option value="6_months">Within 6 Months</option>
-                      <option value="just_exploring">Just Exploring</option>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {tf.targetTimeline}
+                    </label>
+                    <select
+                      value={form.target_timeline}
+                      onChange={update('target_timeline')}
+                      className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                    >
+                      <option value="">{tw.select}</option>
+                      <option value="immediate">{tf.asap}</option>
+                      <option value="1_month">{tf.within1Month}</option>
+                      <option value="3_months">{tf.within3Months}</option>
+                      <option value="6_months">{tf.within6Months}</option>
+                      <option value="just_exploring">{tf.justExploring}</option>
                     </select>
                   </div>
                 </div>
@@ -306,17 +371,17 @@ export default function WizardPage() {
             {step === 2 && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Full Name</label>
+                  <label className="text-xs font-medium text-muted-foreground">{tf.fullName}</label>
                   <input
                     value={form.full_name}
                     onChange={update('full_name')}
                     className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
-                    placeholder="Your full name"
+                    placeholder={tf.fullNamePlaceholder}
                   />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Email</label>
+                    <label className="text-xs font-medium text-muted-foreground">{tf.email}</label>
                     <input
                       type="email"
                       value={form.email}
@@ -326,7 +391,7 @@ export default function WizardPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Phone</label>
+                    <label className="text-xs font-medium text-muted-foreground">{tf.phone}</label>
                     <input
                       value={form.phone}
                       onChange={update('phone')}
@@ -336,11 +401,17 @@ export default function WizardPage() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-muted-foreground">Preferred Contact Method</label>
-                  <select value={form.preferred_contact_method} onChange={update('preferred_contact_method')} className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50">
-                    <option value="email">Email</option>
-                    <option value="phone">Phone</option>
-                    <option value="whatsapp">WhatsApp</option>
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {tf.preferredContact}
+                  </label>
+                  <select
+                    value={form.preferred_contact_method}
+                    onChange={update('preferred_contact_method')}
+                    className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="email">{tf.contactEmail}</option>
+                    <option value="phone">{tf.contactPhone}</option>
+                    <option value="whatsapp">{tf.whatsapp}</option>
                   </select>
                 </div>
               </div>
@@ -353,7 +424,7 @@ export default function WizardPage() {
                 disabled={step === 0}
                 className="border border-border px-6 py-2.5 rounded-full text-sm font-medium hover:bg-muted transition-all disabled:opacity-30"
               >
-                Back
+                {tw.nav.back}
               </button>
               {step < 2 ? (
                 <button
@@ -361,7 +432,7 @@ export default function WizardPage() {
                   disabled={!canNext()}
                   className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-30"
                 >
-                  Next
+                  {tw.nav.next}
                 </button>
               ) : (
                 <button
@@ -369,7 +440,7 @@ export default function WizardPage() {
                   disabled={!canNext() || loading}
                   className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-30 glow-button"
                 >
-                  {loading ? 'Processing...' : 'Get My Plan'}
+                  {loading ? tw.nav.processing : tw.nav.getPlan}
                 </button>
               )}
             </div>
