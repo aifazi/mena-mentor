@@ -40,6 +40,9 @@ coverage/
 # Turbo
 .turbo/
 
+# TypeScript build info
+*.tsbuildinfo
+
 # Logs
 *.log
 npm-debug.log*

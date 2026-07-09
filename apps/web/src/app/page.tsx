@@ -3,9 +3,14 @@
 import Link from 'next/link';
 import { useInView } from '@/hooks/use-in-view';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 import { ParticleBackground } from '@/components/layout/particle-background';
 import { Section, SectionHeader } from '@/components/layout/section';
-import { AnimatedBuilding, AnimatedGlowRing, AnimatedDashboardPreview } from '@/components/ui/animated-icons';
+import {
+  AnimatedBuilding,
+  AnimatedGlowRing,
+  AnimatedDashboardPreview,
+} from '@/components/ui/animated-icons';
 
 function AnimatedSection({
   children,
@@ -22,53 +27,20 @@ function AnimatedSection({
   );
 }
 
-const features = [
-  {
-    ref: 'FRM',
-    title: 'Company Formation',
-    description: 'Mainland, Free Zone, and Offshore setup with guided document processing.',
-    stat: '2-5 days',
-    statLabel: 'Avg. Processing',
-  },
-  {
-    ref: 'VSA',
-    title: 'Visa Services',
-    description: 'Investor, Employee, Family, and Golden Visa with eligibility check.',
-    stat: '99%',
-    statLabel: 'Approval Rate',
-  },
-  {
-    ref: 'PRO',
-    title: 'PRO Services',
-    description: 'Document attestation, MOHRE registration, Emirates ID processing.',
-    stat: '10k+',
-    statLabel: 'Documents Filed',
-  },
-  {
-    ref: 'CMP',
-    title: 'Compliance',
-    description: 'VAT, Corporate Tax, AML — monitored deadlines and auto-filing.',
-    stat: 'Zero',
-    statLabel: 'Penalties',
-  },
-];
-
-const steps = [
-  { title: 'Consultation', desc: 'Free expert assessment of your business requirements and goals.', status: 'cleared' },
-  { title: 'Documentation', desc: 'We prepare and verify all required documents for submission.', status: 'cleared' },
-  { title: 'Application', desc: 'Submit to authorities and track progress in real-time.', status: 'cleared' },
-  { title: 'License', desc: 'Receive your trade license and company seal.', status: 'active' },
-  { title: 'Visa', desc: 'Complete visa processing for you and your team.', status: 'queued' },
-];
-
-const stats = [
-  { value: '10+', label: 'Years Experience' },
-  { value: '5,000+', label: 'Companies Formed' },
-  { value: '7', label: 'Emirates Covered' },
-  { value: '99%', label: 'Success Rate' },
-];
+const STEP_STATUS = ['cleared', 'cleared', 'cleared', 'active', 'queued'] as const;
 
 export default function HomePage() {
+  const { t } = useI18n();
+  const stats = t.home.stats;
+  const features = t.home.features.items;
+  const steps = t.home.steps.items.map((s, i) => ({ ...s, status: STEP_STATUS[i] }));
+  const stepStatusLabel = (status: string) =>
+    status === 'cleared'
+      ? t.home.steps.cleared
+      : status === 'active'
+        ? t.home.steps.active
+        : t.home.steps.queued;
+
   return (
     <>
       <ParticleBackground />
@@ -80,19 +52,19 @@ export default function HomePage() {
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 md:pt-32 lg:pt-36 pb-10 sm:pb-12">
           <div className="grid lg:grid-cols-2 gap-8 sm:gap-10 xl:gap-16 items-center">
             {/* Left */}
-            <div className="text-center lg:text-left">
+            <div className="text-center lg:text-start">
               <div className="status-tag inline-flex px-3 sm:px-4 py-1.5 border border-primary/25 bg-primary/5 text-primary mb-5 sm:mb-8 animate-fade-in-up">
-                BUSINESS FORMATION · UAE
+                {t.home.hero.badge}
               </div>
 
               <h1 className="font-display text-3xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-7xl font-semibold tracking-tight mb-5 sm:mb-8 animate-fade-in-up leading-[1.12]">
-                Track your setup
+                {t.home.hero.title1}
                 <br />
-                <span className="gradient-text">like a flight path.</span>
+                <span className="gradient-text">{t.home.hero.title2}</span>
               </h1>
 
               <p className="text-sm sm:text-lg text-muted-foreground mb-6 sm:mb-10 max-w-md leading-relaxed animate-fade-in-up mx-auto lg:mx-0 px-2 sm:px-0">
-                Formation, visas, PRO services, and compliance across the MENA region — every stage plotted, every waypoint cleared in real time.
+                {t.home.hero.desc}
               </p>
 
               <div className="flex flex-col sm:flex-row items-center lg:justify-start gap-3 sm:gap-4 animate-fade-in-up">
@@ -100,13 +72,13 @@ export default function HomePage() {
                   href="/wizard"
                   className="corner-cut-lg relative bg-primary text-primary-foreground w-full sm:w-auto text-center px-5 sm:px-8 py-2.5 sm:py-3.5 text-xs sm:text-sm font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.97] glow-button"
                 >
-                  Start Free Assessment
+                  {t.home.hero.start}
                 </Link>
                 <Link
                   href="/services"
                   className="corner-cut-lg border border-border w-full sm:w-auto text-center px-5 sm:px-8 py-2.5 sm:py-3.5 text-xs sm:text-sm font-medium hover:bg-muted transition-all duration-200 active:scale-[0.97]"
                 >
-                  Explore Services
+                  {t.home.hero.explore}
                 </Link>
               </div>
             </div>
@@ -136,7 +108,9 @@ export default function HomePage() {
           {stats.map((stat) => (
             <AnimatedSection key={stat.label}>
               <div className="glass-card corner-cut p-6 sm:p-8 text-center hover:scale-[1.02] transition-transform duration-300 h-full">
-                <div className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-1">{stat.value}</div>
+                <div className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-1">
+                  {stat.value}
+                </div>
                 <div className="text-xs sm:text-sm text-muted-foreground">{stat.label}</div>
               </div>
             </AnimatedSection>
@@ -146,10 +120,7 @@ export default function HomePage() {
 
       {/* ── Features ──────────────────────────────────────── */}
       <Section>
-        <SectionHeader
-          title="Everything you need to start and grow"
-          subtitle="From company formation to compliance — we handle the complexity."
-        />
+        <SectionHeader title={t.home.features.title} subtitle={t.home.features.subtitle} />
 
         <div className="grid md:grid-cols-2 gap-5 sm:gap-6">
           {features.map((feature) => (
@@ -160,13 +131,19 @@ export default function HomePage() {
                     {feature.ref}
                   </div>
                   <div>
-                    <div className="font-display text-xl sm:text-2xl font-semibold">{feature.stat}</div>
+                    <div className="font-display text-xl sm:text-2xl font-semibold">
+                      {feature.stat}
+                    </div>
                     <div className="text-xs text-muted-foreground">{feature.statLabel}</div>
                   </div>
                 </div>
-                <h3 className="font-display text-base sm:text-lg font-semibold mb-2 shrink-0">{feature.title}</h3>
+                <h3 className="font-display text-base sm:text-lg font-semibold mb-2 shrink-0">
+                  {feature.title}
+                </h3>
                 <div className="flex-1 flex items-start">
-                  <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {feature.description}
+                  </p>
                 </div>
               </div>
             </AnimatedSection>
@@ -176,10 +153,7 @@ export default function HomePage() {
 
       {/* ── How It Works ──────────────────────────────────── */}
       <Section dark>
-        <SectionHeader
-          title="Five steps. Zero hassle."
-          subtitle="From consultation to trade license in a structured flow."
-        />
+        <SectionHeader title={t.home.steps.title} subtitle={t.home.steps.subtitle} />
 
         <div>
           {/* Waypoint route -- three cleared, one active, one queued */}
@@ -198,15 +172,21 @@ export default function HomePage() {
             {steps.map((step) => (
               <AnimatedSection key={step.title} className="h-full">
                 <div className="glass-card corner-cut p-6 sm:p-8 text-center relative hover:scale-[1.03] transition-all duration-300 h-full flex flex-col">
-                  <div className={cn(
-                    'waypoint-label mb-3 sm:mb-4',
-                    step.status === 'queued' ? 'text-muted-foreground' : 'text-primary'
-                  )}>
-                    {step.status === 'cleared' ? 'Cleared' : step.status === 'active' ? 'Active' : 'Queued'}
+                  <div
+                    className={cn(
+                      'waypoint-label mb-3 sm:mb-4',
+                      step.status === 'queued' ? 'text-muted-foreground' : 'text-primary'
+                    )}
+                  >
+                    {stepStatusLabel(step.status)}
                   </div>
-                  <h3 className="font-display font-semibold text-sm sm:text-base mb-2 sm:mb-3 shrink-0">{step.title}</h3>
+                  <h3 className="font-display font-semibold text-sm sm:text-base mb-2 sm:mb-3 shrink-0">
+                    {step.title}
+                  </h3>
                   <div className="flex-1 flex items-center justify-center">
-                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">{step.desc}</p>
+                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                      {step.desc}
+                    </p>
                   </div>
                 </div>
               </AnimatedSection>
@@ -230,22 +210,24 @@ export default function HomePage() {
               <div className="w-12 sm:w-16 h-12 sm:h-16 mx-auto mb-5 sm:mb-6">
                 <AnimatedBuilding />
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-3 sm:mb-4">Ready to get started?</h2>
+              <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-3 sm:mb-4">
+                {t.home.finalCta.title}
+              </h2>
               <p className="text-sm sm:text-base text-muted-foreground mb-6 sm:mb-8 max-w-md mx-auto px-2">
-                Free consultation and customized business setup plan. No commitment.
+                {t.home.finalCta.desc}
               </p>
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
                 <Link
                   href="/wizard"
                   className="corner-cut-lg relative bg-primary text-primary-foreground w-full sm:w-auto text-center px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.97] glow-button"
                 >
-                  Start Free Assessment
+                  {t.home.finalCta.start}
                 </Link>
                 <Link
                   href="/contact"
                   className="corner-cut-lg border border-border w-full sm:w-auto text-center px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-medium hover:bg-muted transition-all duration-200 active:scale-[0.97]"
                 >
-                  Talk to Us
+                  {t.home.finalCta.talk}
                 </Link>
               </div>
             </div>

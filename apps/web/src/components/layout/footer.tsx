@@ -4,33 +4,53 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useI18n } from '@/i18n';
 
-const footerLinks = {
-  services: [
-    { href: '/services/company-formation', label: 'Company Formation' },
-    { href: '/services/visa-services', label: 'Visa Services' },
-    { href: '/services/pro-services', label: 'PRO Services' },
-    { href: '/services/compliance', label: 'Compliance' },
-  ],
-  company: [
-    { href: '/about', label: 'About' },
-    { href: '/blog', label: 'Blog' },
-    { href: '/contact', label: 'Contact' },
-  ],
-  legal: [
-    { href: '/privacy', label: 'Privacy' },
-    { href: '/terms', label: 'Terms' },
-  ],
-};
+const serviceLinks = [
+  { href: '/services/company-formation', label: 'Company Formation' },
+  { href: '/services/visa-services', label: 'Visa Services' },
+  { href: '/services/pro-services', label: 'PRO Services' },
+  { href: '/services/compliance', label: 'Compliance' },
+];
 
 export function Footer() {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [error, setError] = useState('');
   const pathname = usePathname();
+  const { t } = useI18n();
 
-  const DASHBOARD_PREFIXES = ['/dashboard', '/admin', '/consultant', '/requests', '/documents', '/invoices', '/esign', '/appointments', '/notifications', '/settings', '/reports', '/tasks', '/admin-portal', '/portal', '/user', '/profile'];
-  const isDashboard = DASHBOARD_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'));
+  const companyLinks = [
+    { href: '/about', label: t.nav.about },
+    { href: '/blog', label: t.nav.blog },
+    { href: '/contact', label: t.nav.contact },
+  ];
+  const legalLinks = [
+    { href: '/privacy', label: t.footer.privacy },
+    { href: '/terms', label: t.footer.terms },
+  ];
+
+  const DASHBOARD_PREFIXES = [
+    '/dashboard',
+    '/admin',
+    '/consultant',
+    '/requests',
+    '/documents',
+    '/invoices',
+    '/esign',
+    '/appointments',
+    '/notifications',
+    '/settings',
+    '/reports',
+    '/tasks',
+    '/admin-portal',
+    '/portal',
+    '/user',
+    '/profile',
+  ];
+  const isDashboard = DASHBOARD_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + '/')
+  );
 
   if (isDashboard) return null;
 
@@ -43,7 +63,9 @@ export function Footer() {
       setSubscribed(true);
       setEmail('');
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Subscription failed. Please try again.');
+      setError(
+        err?.response?.data?.detail || err?.message || 'Subscription failed. Please try again.'
+      );
     }
   };
 
@@ -55,7 +77,12 @@ export function Footer() {
             <Link href="/" className="flex items-center gap-2.5 group">
               <div className="corner-cut w-8 h-8 bg-primary flex items-center justify-center">
                 <svg className="w-4 h-4 text-primary-foreground" viewBox="0 0 24 24" fill="none">
-                  <path d="M12 2 L21 12 L12 22 L3 12 Z" stroke="currentColor" strokeWidth="1.4" fill="none" />
+                  <path
+                    d="M12 2 L21 12 L12 22 L3 12 Z"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    fill="none"
+                  />
                   <path d="M12 6.5 L17 12 L12 17.5 L7 12 Z" fill="currentColor" />
                 </svg>
               </div>
@@ -64,14 +91,14 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground mt-3 leading-relaxed max-w-xs">
-              Business formation platform for the MENA region — mainland, free zone, and offshore company setup.
+              {t.footer.tagline}
             </p>
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold mb-4">Services</h3>
+            <h3 className="text-sm font-semibold mb-4">{t.footer.services}</h3>
             <ul className="space-y-3 sm:space-y-2.5">
-              {footerLinks.services.map((link) => (
+              {serviceLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
@@ -85,9 +112,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold mb-4">Company</h3>
+            <h3 className="text-sm font-semibold mb-4">{t.footer.company}</h3>
             <ul className="space-y-3 sm:space-y-2.5">
-              {footerLinks.company.map((link) => (
+              {companyLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
@@ -101,9 +128,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold mb-4">Legal</h3>
+            <h3 className="text-sm font-semibold mb-4">{t.footer.legal}</h3>
             <ul className="space-y-3 sm:space-y-2.5">
-              {footerLinks.legal.map((link) => (
+              {legalLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
@@ -117,14 +144,14 @@ export function Footer() {
           </div>
 
           <div className="col-span-2 md:col-span-1">
-            <h3 className="text-sm font-semibold mb-4">Stay Updated</h3>
+            <h3 className="text-sm font-semibold mb-4">{t.footer.newsletter}</h3>
             <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-              Get the latest business insights and regulatory updates for the MENA region.
+              {t.footer.newsletterDesc}
             </p>
             <form onSubmit={handleSubscribe} className="flex flex-row gap-2">
               <input
                 type="email"
-                placeholder="Email address"
+                placeholder={t.footer.emailPlaceholder}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -134,21 +161,17 @@ export function Footer() {
                 type="submit"
                 className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
-                Subscribe
+                {t.footer.subscribe}
               </button>
             </form>
-            {subscribed && (
-              <p className="text-sm text-green-500 mt-2">Subscribed!</p>
-            )}
-            {error && (
-              <p className="text-sm text-red-500 mt-2">{error}</p>
-            )}
+            {subscribed && <p className="text-sm text-green-500 mt-2">{t.footer.subscribed}</p>}
+            {error && <p className="text-sm text-red-500 mt-2">{error}</p>}
           </div>
         </div>
 
-        <div className="pt-6 sm:pt-8 border-t border-border/50 flex flex-col md:flex-row justify-between items-center gap-4 text-center sm:text-left">
+        <div className="pt-6 sm:pt-8 border-t border-border/50 flex flex-col md:flex-row justify-between items-center gap-4 text-center sm:text-start">
           <p className="text-xs sm:text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} MENA MENTOR. All rights reserved.
+            &copy; {new Date().getFullYear()} MENA MENTOR. {t.footer.rights}
           </p>
           <div className="flex items-center gap-5 sm:gap-6">
             {['LinkedIn', 'Twitter', 'GitHub'].map((social) => (
