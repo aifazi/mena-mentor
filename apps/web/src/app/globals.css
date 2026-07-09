@@ -1,0 +1,266 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 213 14% 12%;
+    --foreground: 210 15% 96%;
+    --card: 213 13% 15%;
+    --card-foreground: 210 15% 96%;
+    --primary: 188 80% 27%;
+    --primary-foreground: 210 15% 97%;
+    --secondary: 213 10% 18%;
+    --secondary-foreground: 210 15% 96%;
+    --muted: 213 10% 18%;
+    --muted-foreground: 214 8% 62%;
+    --accent: 188 80% 27%;
+    --accent-foreground: 210 15% 97%;
+    --destructive: 9 62% 47%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 213 10% 22%;
+    --input: 213 10% 22%;
+    --ring: 188 80% 27%;
+    --radius: 0.25rem;
+  }
+
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground antialiased overflow-x-hidden; }
+  img, svg { max-width: 100%; }
+  .container-tight { @apply px-4 sm:px-6 max-w-6xl mx-auto; }
+}
+
+/* ── Portal theme ─────────────────────────────────────────── */
+/* Scoped light "modern SaaS" theme for the authenticated portals
+   (admin / customer / consultant / user). The public marketing site
+   keeps its dark gold theme untouched -- this block only applies
+   inside .portal-shell. */
+.portal-shell {
+  --background: 210 14% 96.5%;
+  --foreground: 213 14% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 213 14% 12%;
+  --primary: 188 80% 27%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 10% 93%;
+  --secondary-foreground: 213 14% 15%;
+  --muted: 210 10% 93%;
+  --muted-foreground: 214 8% 42%;
+  --accent: 188 80% 27%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 9 62% 47%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 210 12% 88%;
+  --input: 210 12% 88%;
+  --ring: 188 80% 27%;
+  --radius: 0.25rem;
+
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* Softer, lighter shadow palette for the portal's white cards --
+   the default tailwind.config shadows use heavy black-based alpha
+   values tuned for the dark marketing site. */
+.portal-shell .shadow-sm { box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.04); }
+.portal-shell .shadow { box-shadow: 0 1px 3px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04); }
+.portal-shell .shadow-md { box-shadow: 0 4px 10px -2px rgb(15 23 42 / 0.06), 0 2px 4px -2px rgb(15 23 42 / 0.04); }
+.portal-shell .shadow-lg { box-shadow: 0 12px 24px -6px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.04); }
+.portal-shell .shadow-xl { box-shadow: 0 20px 40px -10px rgb(15 23 42 / 0.10); }
+
+.portal-shell ::-webkit-scrollbar-thumb { background: rgb(15 23 42 / 0.12); }
+.portal-shell ::-webkit-scrollbar-thumb:hover { background: rgb(15 23 42 / 0.2); }
+.portal-shell ::selection { background: rgba(11, 110, 124, 0.25); color: #14171f; }
+
+.portal-card {
+  @apply corner-cut border border-border bg-card;
+  box-shadow: 0 1px 3px 0 rgb(15 23 42 / 0.05), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+.portal-card:hover {
+  box-shadow: 0 8px 20px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.05);
+}
+
+@layer components {
+  /* Signature corner-cut: one clipped corner, the Falcon direction's
+     recurring mark. Used on cards, badges, and primary buttons instead
+     of rounded corners. Size scales via --cut. */
+  .corner-cut {
+    --cut: 10px;
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  }
+  .corner-cut-lg {
+    --cut: 18px;
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  }
+  .corner-cut-none {
+    clip-path: none;
+  }
+
+  .glass-card {
+    background: hsl(var(--card) / 0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid hsl(var(--border));
+    transition: all 0.3s ease;
+  }
+
+  .glass-card:hover {
+    background: hsl(var(--card) / 0.9);
+    border-color: hsl(var(--primary) / 0.35);
+    box-shadow: 0 0 40px rgba(11, 110, 124, 0.08);
+  }
+
+  .gradient-text {
+    background: linear-gradient(135deg, #0b6e7c, #2fa9b8, #0b6e7c);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: gradient-shift 4s ease infinite;
+  }
+
+  .gradient-border {
+    position: relative;
+  }
+
+  .gradient-border::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(11, 110, 124, 0.35), rgba(47, 169, 184, 0.2));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .animate-on-scroll {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+  }
+
+  .animate-on-scroll.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .glow-button {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .glow-button::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    background: linear-gradient(45deg, #0b6e7c, #2fa9b8, #0b6e7c);
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .glow-button:hover::before {
+    opacity: 1;
+  }
+
+  .glow-button:hover {
+    box-shadow: 0 0 30px rgba(11, 110, 124, 0.25);
+  }
+
+  /* Waypoint tracker -- the process/progress signature. A route line
+     with diamond waypoints; filled = cleared, dim = pending. Pair with
+     .waypoint-label (mono, uppercase, small) beneath each point. */
+  .waypoint-track {
+    position: relative;
+    height: 2px;
+    background: hsl(var(--border));
+  }
+  .waypoint-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 2px;
+    background: hsl(var(--primary));
+  }
+  .waypoint-dot {
+    position: absolute;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    transform: translateX(-50%) rotate(45deg);
+    background: hsl(var(--border));
+  }
+  .waypoint-dot.is-cleared {
+    background: hsl(var(--primary));
+  }
+  .waypoint-label {
+    font-family: var(--font-mono), monospace;
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+
+  /* Status tag -- small diamond marker + mono label, the badge
+     replacement used across the portals ("cleared", "in transit",
+     "off course", "queued"). */
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono), monospace;
+    font-size: 0.6875rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .status-tag::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
+    background: currentColor;
+    flex-shrink: 0;
+  }
+}
+
+@layer utilities {
+  .grid-bg {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  .dot-pattern {
+    background-image: radial-gradient(rgba(11, 110, 124, 0.14) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+}
+
+/* ── RTL ──────────────────────────────────────────────────── */
+[dir="rtl"] { direction: rtl; }
+
+/* ── Scrollbar ────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(11, 110, 124, 0.3); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(11, 110, 124, 0.45); }
+
+/* ── Selection ────────────────────────────────────────────── */
+::selection { background: rgba(11, 110, 124, 0.3); color: white; }
+
+/* ── Reduced motion ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-on-scroll { opacity: 1; transform: none; }
+}

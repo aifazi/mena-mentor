@@ -1,0 +1,22 @@
+# CODEOWNERS
+# These owners are the default for everything in the repo and are
+# automatically requested for review on every pull request.
+# Replace the placeholder team/handles with real GitHub owners.
+
+# Default owners for everything
+*                           @org/maintainers
+
+# Frontend (Next.js)
+/apps/web/                  @org/frontend
+
+# Backend (FastAPI)
+/packages/backend/          @org/backend
+
+# Shared packages
+/packages/shared/           @org/frontend @org/backend
+
+# CI/CD, infra, and repo tooling
+/.github/                   @org/devops
+/infrastructure/            @org/devops
+/docker-compose.yml         @org/devops
+/turbo.json                 @org/maintainers

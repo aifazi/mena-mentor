@@ -1,0 +1,14 @@
+# Normalize line endings to LF for all text files so Windows and the
+# Linux CI runners agree. Binary files are left untouched.
+* text=auto eol=lf
+
+# Explicitly binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary

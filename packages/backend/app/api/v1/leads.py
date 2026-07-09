@@ -1,0 +1,300 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from pydantic import BaseModel, field_serializer
+from typing import Optional, List
+from uuid import UUID
+from datetime import datetime
+
+from app.core.database import get_db
+from app.core.security import get_current_user, require_role
+from app.models.user import User
+from app.models.lead import Lead
+from app.models.message import MessageThread, ThreadParticipant
+
+router = APIRouter()
+
+
+class LeadListResponse(BaseModel):
+    id: UUID
+    contact_name: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
+    business_activity: Optional[str] = None
+    stage: str
+    source: str
+    assigned_consultant_id: Optional[UUID] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+    @field_serializer("id")
+    def serialize_id(self, v: UUID) -> str:
+        return str(v)
+
+    @field_serializer("assigned_consultant_id")
+    def serialize_assigned_consultant_id(self, v: Optional[UUID]) -> Optional[str]:
+        return str(v) if v else None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, v: datetime) -> str:
+        return v.isoformat()
+
+
+class LeadDetailResponse(BaseModel):
+    id: UUID
+    customer_id: Optional[UUID] = None
+    source: str
+    stage: str
+    score: int
+    assigned_consultant_id: Optional[UUID] = None
+    tags: Optional[List[str]] = None
+    lost_reason: Optional[str] = None
+    contact_name: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
+    business_activity: Optional[str] = None
+    nationality: Optional[str] = None
+    preferred_emirate: Optional[str] = None
+    budget_range: Optional[str] = None
+    timeline: Optional[str] = None
+    number_of_shareholders: Optional[int] = None
+    number_of_employees: Optional[int] = None
+    visa_required: Optional[str] = None
+    office_requirement: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+    @field_serializer("id")
+    def serialize_id(self, v: UUID) -> str:
+        return str(v)
+
+    @field_serializer("customer_id")
+    def serialize_customer_id(self, v: Optional[UUID]) -> Optional[str]:
+        return str(v) if v else None
+
+    @field_serializer("assigned_consultant_id")
+    def serialize_assigned_consultant_id(self, v: Optional[UUID]) -> Optional[str]:
+        return str(v) if v else None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, v: datetime) -> str:
+        return v.isoformat()
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, v: datetime) -> str:
+        return v.isoformat()
+
+
+class AssignRequest(BaseModel):
+    consultant_id: UUID
+
+
+class StageUpdateRequest(BaseModel):
+    stage: str
+
+
+VALID_STAGES = [
+    "new_lead", "assigned", "contacted", "qualified",
+    "proposal_sent", "negotiation", "won", "lost",
+]
+
+
+@router.get("/", response_model=List[LeadListResponse])
+async def list_leads(
+    stage: Optional[str] = None,
+    assigned_to: Optional[UUID] = None,
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
+):
+    query = select(Lead)
+
+    if stage:
+        query = query.where(Lead.stage == stage)
+    if assigned_to:
+        query = query.where(Lead.assigned_consultant_id == assigned_to)
+
+    if current_user.role == "consultant":
+        query = query.where(Lead.assigned_consultant_id == current_user.id)
+
+    result = await db.execute(query.offset(skip).limit(limit))
+    leads = result.scalars().all()
+    return leads
+
+
+@router.get("/pipeline")
+async def get_pipeline(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin")),
+):
+    stages = [
+        "new_lead", "assigned", "contacted", "qualified",
+        "proposal_sent", "negotiation", "won", "lost",
+    ]
+
+    pipeline = {}
+    for stage_name in stages:
+        result = await db.execute(
+            select(Lead).where(Lead.stage == stage_name)
+        )
+        leads = result.scalars().all()
+        pipeline[stage_name] = {
+            "count": len(leads),
+            "leads": [{"id": str(l.id), "source": l.source, "score": l.score} for l in leads],
+        }
+
+    return pipeline
+
+
+@router.get("/{lead_id}", response_model=LeadDetailResponse)
+async def get_lead(
+    lead_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
+):
+    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    lead = result.scalar_one_or_none()
+
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found",
+        )
+
+    return lead
+
+
+@router.put("/{lead_id}/assign")
+async def assign_lead(
+    lead_id: UUID,
+    data: AssignRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin")),
+):
+    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    lead = result.scalar_one_or_none()
+
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found",
+        )
+
+    lead.assigned_consultant_id = data.consultant_id
+    lead.stage = "assigned"
+    lead.updated_at = datetime.utcnow()
+
+    return {"message": "Lead assigned successfully", "lead_id": str(lead.id)}
+
+
+@router.put("/{lead_id}/stage")
+async def update_lead_stage(
+    lead_id: UUID,
+    data: StageUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
+):
+    if data.stage not in VALID_STAGES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid stage. Must be one of: {', '.join(VALID_STAGES)}",
+        )
+
+    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    lead = result.scalar_one_or_none()
+
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found",
+        )
+
+    lead.stage = data.stage
+    lead.updated_at = datetime.utcnow()
+
+    return {"message": "Stage updated successfully", "lead_id": str(lead.id), "stage": lead.stage}
+
+
+@router.get("/{lead_id}/thread")
+async def get_or_create_lead_thread(
+    lead_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
+):
+    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    lead = result.scalar_one_or_none()
+
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found",
+        )
+
+    # Check for existing thread for this lead
+    thread_result = await db.execute(
+        select(MessageThread)
+        .where(MessageThread.lead_id == lead_id)
+    )
+    thread = thread_result.scalar_one_or_none()
+
+    if thread:
+        # Get existing participants
+        participants_result = await db.execute(
+            select(ThreadParticipant)
+            .where(ThreadParticipant.thread_id == thread.id)
+        )
+        participants = participants_result.scalars().all()
+        participant_ids = [str(p.user_id) for p in participants]
+        return {
+            "thread_id": str(thread.id),
+            "created": False,
+            "participant_ids": participant_ids,
+        }
+
+    # Create new thread
+    thread = MessageThread(lead_id=lead_id)
+    db.add(thread)
+    await db.flush()
+
+    participant_ids_added = []
+
+    # Add lead contact as participant if they have a user account
+    if lead.contact_email:
+        user_result = await db.execute(
+            select(User).where(User.email == lead.contact_email)
+        )
+        lead_user = user_result.scalar_one_or_none()
+        if lead_user:
+            tp = ThreadParticipant(thread_id=thread.id, user_id=lead_user.id)
+            db.add(tp)
+            participant_ids_added.append(str(lead_user.id))
+
+    # Add assigned consultant as participant
+    if lead.assigned_consultant_id:
+        tp = ThreadParticipant(thread_id=thread.id, user_id=lead.assigned_consultant_id)
+        db.add(tp)
+        participant_ids_added.append(str(lead.assigned_consultant_id))
+
+    # Add admin users as participants
+    admin_result = await db.execute(
+        select(User).where(User.role.in_(["admin", "super_admin"]))
+    )
+    admins = admin_result.scalars().all()
+    for admin in admins:
+        tp = ThreadParticipant(thread_id=thread.id, user_id=admin.id)
+        db.add(tp)
+        participant_ids_added.append(str(admin.id))
+
+    await db.flush()
+
+    return {
+        "thread_id": str(thread.id),
+        "created": True,
+        "participant_ids": participant_ids_added,
+    }
