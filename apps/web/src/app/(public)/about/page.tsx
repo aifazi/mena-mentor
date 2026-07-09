@@ -3,11 +3,18 @@
 import Link from 'next/link';
 import { useInView } from '@/hooks/use-in-view';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 import { ParticleBackground } from '@/components/layout/particle-background';
 import { Section, SectionHeader } from '@/components/layout/section';
 import { AnimatedGlowRing, AnimatedCheckmark } from '@/components/ui/animated-icons';
 
-function AnimatedSection({ children, className }: { children: React.ReactNode; className?: string }) {
+function AnimatedSection({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const { ref, isInView } = useInView();
   return (
     <div ref={ref} className={cn('animate-on-scroll', isInView && 'is-visible', className)}>
@@ -16,44 +23,13 @@ function AnimatedSection({ children, className }: { children: React.ReactNode; c
   );
 }
 
-const values = [
-  {
-    title: 'Integrity',
-    desc: 'Transparent processes with clear communication at every stage of your business setup journey.',
-    gradient: 'from-primary to-primary/70',
-  },
-  {
-    title: 'Speed',
-    desc: 'Optimized workflows and deep government relations ensure the fastest possible processing times.',
-    gradient: 'from-primary to-primary/70',
-  },
-  {
-    title: 'Expertise',
-    desc: 'Decades of combined experience across mainland, free zone, and offshore business formation.',
-    gradient: 'from-primary to-primary/70',
-  },
-  {
-    title: 'Support',
-    desc: 'Dedicated account managers provide end-to-end guidance from consultation to post-licensing.',
-    gradient: 'from-primary to-primary/70',
-  },
-];
-
-const team = [
-  { name: 'Ahmed Al Mansouri', role: 'Managing Director', initials: 'AM' },
-  { name: 'Sarah Khalid', role: 'Head of Operations', initials: 'SK' },
-  { name: 'Omar Hassan', role: 'Senior Legal Consultant', initials: 'OH' },
-  { name: 'Layla Rashid', role: 'Client Success Lead', initials: 'LR' },
-];
-
-const stats = [
-  { value: '10+', label: 'Years Experience' },
-  { value: '5,000+', label: 'Companies Formed' },
-  { value: '7', label: 'Emirates Covered' },
-  { value: '99%', label: 'Client Satisfaction' },
-];
-
 export default function AboutPage() {
+  const { t } = useI18n();
+  const ta = t.about;
+  const values = ta.values;
+  const team = ta.team.members;
+  const stats = ta.stats;
+
   return (
     <>
       <ParticleBackground />
@@ -65,16 +41,15 @@ export default function AboutPage() {
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 text-center">
           <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full border border-primary/20 bg-primary/5 text-2xs sm:text-xs text-primary font-medium mb-6 sm:mb-8 animate-fade-in-up">
             <span className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-primary animate-pulse" />
-            About Us
+            {ta.hero.badge}
           </div>
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-4 sm:mb-6 animate-fade-in-up">
-            Empowering Business in
+            {ta.hero.title1}
             <br />
-            <span className="gradient-text">the UAE</span>
+            <span className="gradient-text">{ta.hero.title2}</span>
           </h1>
           <p className="text-sm sm:text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed animate-fade-in-up px-2 sm:px-0">
-            We simplify business formation across all seven emirates — combining local expertise with 
-            modern technology to deliver a seamless company setup experience.
+            {ta.hero.desc}
           </p>
         </div>
       </section>
@@ -89,24 +64,14 @@ export default function AboutPage() {
               </div>
               <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-background to-primary/5 border border-primary/10 p-8 relative z-10">
                 <h2 className="text-2xl font-bold tracking-tight mb-4">
-                  Built for the <span className="text-primary">next generation</span> of entrepreneurs
+                  {ta.story.headingBefore}{' '}
+                  <span className="text-primary">{ta.story.headingHighlight}</span>{' '}
+                  {ta.story.headingAfter}
                 </h2>
                 <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
-                  <p>
-                    Founded in Dubai, MENA MENTOR was created to bridge the gap between 
-                    complex government procedures and ambitious entrepreneurs. What started 
-                    as a small consultancy has grown into a full-service business setup platform.
-                  </p>
-                  <p>
-                    Our team has processed thousands of applications across mainland, free zone, 
-                    and offshore jurisdictions — giving us the insight to navigate every nuance 
-                    of MENA region business formation.
-                  </p>
-                  <p>
-                    Today we combine that expertise with a digital platform that gives you 
-                    real-time visibility into your applications, document status, and compliance 
-                    calendar — so you can focus on running your business.
-                  </p>
+                  <p>{ta.story.p1}</p>
+                  <p>{ta.story.p2}</p>
+                  <p>{ta.story.p3}</p>
                 </div>
               </div>
             </div>
@@ -115,10 +80,7 @@ export default function AboutPage() {
             <div className="space-y-6">
               {values.map((v) => (
                 <div key={v.title} className="flex gap-4 items-start">
-                  <div className={cn(
-                    'w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0',
-                    v.gradient
-                  )}>
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center shrink-0">
                     <AnimatedCheckmark className="text-white" />
                   </div>
                   <div>
@@ -148,10 +110,7 @@ export default function AboutPage() {
 
       {/* ── Team ──────────────────────────── */}
       <Section>
-        <SectionHeader
-          title="Meet the team"
-          subtitle="Experienced professionals dedicated to your success."
-        />
+        <SectionHeader title={ta.team.title} subtitle={ta.team.subtitle} />
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {team.map((m) => (
             <AnimatedSection key={m.name}>
@@ -178,22 +137,20 @@ export default function AboutPage() {
               <AnimatedGlowRing />
             </div>
             <div className="relative z-10">
-              <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">Start your journey today</h2>
-              <p className="text-muted-foreground mb-8 max-w-md mx-auto">
-                Free consultation and a customized business setup plan. No commitment required.
-              </p>
+              <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">{ta.cta.title}</h2>
+              <p className="text-muted-foreground mb-8 max-w-md mx-auto">{ta.cta.desc}</p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <Link
                   href="/wizard"
                   className="relative bg-primary text-primary-foreground px-8 py-3.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.97] glow-button"
                 >
-                  Start Free Assessment
+                  {ta.cta.start}
                 </Link>
                 <Link
                   href="/contact"
                   className="border border-border px-8 py-3.5 rounded-full text-sm font-medium hover:bg-muted transition-all duration-200 active:scale-[0.97]"
                 >
-                  Talk to Us
+                  {ta.cta.talk}
                 </Link>
               </div>
             </div>
