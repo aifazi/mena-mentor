@@ -528,6 +528,9 @@ export const ar: typeof en = {
       visaRequired: 'التأشيرة مطلوبة',
       officeRequirement: 'متطلبات المكتب',
       notProvided: 'غير متوفر',
+      changeStage: 'تغيير المرحلة',
+      updating: 'جارٍ التحديث...',
+      stageUpdated: 'تم تحديث المرحلة',
     },
     mail: {
       communication: 'التواصل',

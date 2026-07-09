@@ -558,6 +558,9 @@ export const en = {
       visaRequired: 'Visa Required',
       officeRequirement: 'Office Requirement',
       notProvided: 'Not provided',
+      changeStage: 'Change Stage',
+      updating: 'Updating...',
+      stageUpdated: 'Stage updated',
     },
     mail: {
       communication: 'Communication',

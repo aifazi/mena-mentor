@@ -2,10 +2,17 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useI18n } from '@/i18n';
 
 interface LeadDetail {
@@ -45,12 +52,21 @@ export default function AdminLeadDetailPage() {
   const id = params.id as string;
   const { t, locale } = useI18n();
   const tl = t.adminPortal.leadDetail;
+  const queryClient = useQueryClient();
   const stageLabel = (s: string) =>
     (t.statuses.leadStages as Record<string, string>)[s] ?? s.replace(/_/g, ' ');
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['admin', 'lead', id],
     queryFn: () => api.get<LeadDetail>(`/leads/${id}`).then((r) => r.data),
+  });
+
+  const stageMutation = useMutation({
+    mutationFn: (stage: string) => api.put(`/leads/${id}/stage`, { stage }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'lead', id] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] });
+    },
   });
 
   const dash = tl.notProvided;
@@ -86,7 +102,27 @@ export default function AdminLeadDetailPage() {
               </h1>
               <p className="text-sm text-muted-foreground">{data.contact_email || dash}</p>
             </div>
-            <Badge className={stageColors[data.stage] ?? ''}>{stageLabel(data.stage)}</Badge>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <Badge className={stageColors[data.stage] ?? ''}>{stageLabel(data.stage)}</Badge>
+              <Select value={data.stage} onValueChange={(s) => stageMutation.mutate(s)}>
+                <SelectTrigger className="w-44">
+                  <SelectValue placeholder={tl.changeStage} />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(t.statuses.leadStages).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {stageMutation.isPending && (
+                <span className="text-xs text-muted-foreground">{tl.updating}</span>
+              )}
+              {stageMutation.isSuccess && !stageMutation.isPending && (
+                <span className="text-xs text-primary">{tl.stageUpdated}</span>
+              )}
+            </div>
           </div>
 
           {/* Contact Information */}
