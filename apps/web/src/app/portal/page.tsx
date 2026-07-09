@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/stores/auth-store';
 import { api } from '@/lib/api';
+import { useI18n } from '@/i18n';
 
 const container = {
   hidden: { opacity: 0 },
@@ -17,6 +18,10 @@ const item = {
 
 export default function CustomerPortalDashboard() {
   const { user } = useAuth();
+  const { t, locale } = useI18n();
+  const td = t.customerPortal.dashboard;
+  const docStatusLabel = (s: string) =>
+    (t.statuses.docStatus as Record<string, string>)[s] ?? t.statuses.docStatus.uploaded;
 
   const { data: documents, isLoading: docsLoading } = useQuery({
     queryKey: ['customer-documents'],
@@ -36,12 +41,35 @@ export default function CustomerPortalDashboard() {
     staleTime: 30000,
   });
 
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const today = new Date().toLocaleDateString(locale === 'ar' ? 'ar-AE' : 'en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
   const stats = [
-    { label: 'Documents', value: documents?.length, loading: docsLoading, accent: 'hsl(var(--primary))', bg: 'hsl(var(--primary) / 0.1)' },
-    { label: 'Invoices', value: invoices?.length, loading: invoicesLoading, accent: 'hsl(var(--muted-foreground))', bg: 'hsl(var(--muted-foreground) / 0.08)' },
-    { label: 'Appointments', value: appointments?.length, loading: false, accent: 'hsl(var(--primary))', bg: 'hsl(var(--primary) / 0.1)' },
+    {
+      label: td.documents,
+      value: documents?.length,
+      loading: docsLoading,
+      accent: 'hsl(var(--primary))',
+      bg: 'hsl(var(--primary) / 0.1)',
+    },
+    {
+      label: td.invoices,
+      value: invoices?.length,
+      loading: invoicesLoading,
+      accent: 'hsl(var(--muted-foreground))',
+      bg: 'hsl(var(--muted-foreground) / 0.08)',
+    },
+    {
+      label: td.appointments,
+      value: appointments?.length,
+      loading: false,
+      accent: 'hsl(var(--primary))',
+      bg: 'hsl(var(--primary) / 0.1)',
+    },
   ];
 
   return (
@@ -53,8 +81,10 @@ export default function CustomerPortalDashboard() {
     >
       {/* Header */}
       <motion.div variants={item} className="mb-10">
-        <p className="waypoint-label mb-1.5">Welcome back</p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight">{user?.full_name || 'Customer'}</h1>
+        <p className="waypoint-label mb-1.5">{td.welcomeBack}</p>
+        <h1 className="font-display text-3xl font-semibold tracking-tight">
+          {user?.full_name || 'Customer'}
+        </h1>
         <p className="text-sm text-muted-foreground mt-1.5">{today}</p>
       </motion.div>
 
@@ -69,8 +99,14 @@ export default function CustomerPortalDashboard() {
           >
             <div className="flex items-center justify-between mb-3">
               <span className="waypoint-label">{s.label}</span>
-              <span className="corner-cut w-8 h-8 flex items-center justify-center" style={{ background: s.bg }}>
-                <span className="w-1.5 h-1.5" style={{ background: s.accent, transform: 'rotate(45deg)' }} />
+              <span
+                className="corner-cut w-8 h-8 flex items-center justify-center"
+                style={{ background: s.bg }}
+              >
+                <span
+                  className="w-1.5 h-1.5"
+                  style={{ background: s.accent, transform: 'rotate(45deg)' }}
+                />
               </span>
             </div>
             {s.loading ? (
@@ -93,12 +129,17 @@ export default function CustomerPortalDashboard() {
       {/* Recent Documents */}
       <motion.div variants={item} className="portal-card mb-6 overflow-hidden">
         <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-          <span className="waypoint-label">Recent Documents</span>
-          <a href="/portal/documents" className="text-xs text-primary hover:opacity-70 transition-opacity font-medium">View all →</a>
+          <span className="waypoint-label">{td.recentDocuments}</span>
+          <a
+            href="/portal/documents"
+            className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
+          >
+            {td.viewAll} →
+          </a>
         </div>
         <div className="p-4">
           {!documents || documents.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">No documents uploaded yet</p>
+            <p className="text-sm text-muted-foreground text-center py-8">{td.noDocuments}</p>
           ) : (
             <div>
               {documents.slice(0, 5).map((doc: any, i: number) => (
@@ -110,18 +151,26 @@ export default function CustomerPortalDashboard() {
                   className="flex items-center justify-between px-2 py-3 corner-cut hover:bg-muted/60 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="corner-cut w-9 h-9 flex items-center justify-center text-sm bg-primary/10">📄</div>
+                    <div className="corner-cut w-9 h-9 flex items-center justify-center text-sm bg-primary/10">
+                      📄
+                    </div>
                     <div>
-                      <p className="text-sm font-medium text-foreground">{doc.file_name || doc.document_type}</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {doc.file_name || doc.document_type}
+                      </p>
                       <p className="text-xs text-muted-foreground">{doc.document_type}</p>
                     </div>
                   </div>
-                  <span className={`status-tag ${
-                    doc.status === 'approved' ? 'text-primary' :
-                    doc.status === 'pending' ? 'text-amber-500' :
-                    'text-muted-foreground'
-                  }`}>
-                    {doc.status || 'uploaded'}
+                  <span
+                    className={`status-tag ${
+                      doc.status === 'approved'
+                        ? 'text-primary'
+                        : doc.status === 'pending'
+                          ? 'text-amber-500'
+                          : 'text-muted-foreground'
+                    }`}
+                  >
+                    {doc.status ? docStatusLabel(doc.status) : t.statuses.docStatus.uploaded}
                   </span>
                 </motion.div>
               ))}
@@ -133,12 +182,17 @@ export default function CustomerPortalDashboard() {
       {/* Upcoming Appointments */}
       <motion.div variants={item} className="portal-card overflow-hidden">
         <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-          <span className="waypoint-label">Upcoming Appointments</span>
-          <a href="/portal/appointments" className="text-xs text-primary hover:opacity-70 transition-opacity font-medium">Book new →</a>
+          <span className="waypoint-label">{td.upcomingAppointments}</span>
+          <a
+            href="/portal/appointments"
+            className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
+          >
+            {td.bookNew} →
+          </a>
         </div>
         <div className="p-4">
           {!appointments || appointments.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">No upcoming appointments</p>
+            <p className="text-sm text-muted-foreground text-center py-8">{td.noAppointments}</p>
           ) : (
             <div>
               {appointments.slice(0, 3).map((apt: any, i: number) => (
@@ -150,11 +204,15 @@ export default function CustomerPortalDashboard() {
                   className="flex items-center justify-between px-2 py-3 corner-cut hover:bg-muted/60 transition-colors"
                 >
                   <div>
-                    <p className="text-sm font-medium text-foreground">{apt.consultant_name || 'Consultant'}</p>
+                    <p className="text-sm font-medium text-foreground">
+                      {apt.consultant_name || td.consultant}
+                    </p>
                     <p className="text-xs text-muted-foreground">{apt.service_type || apt.type}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-mono font-medium">{apt.start_time?.slice(0, 5)} - {apt.end_time?.slice(0, 5)}</p>
+                    <p className="text-sm font-mono font-medium">
+                      {apt.start_time?.slice(0, 5)} - {apt.end_time?.slice(0, 5)}
+                    </p>
                     <p className="text-xs text-muted-foreground">{apt.appointment_date}</p>
                   </div>
                 </motion.div>

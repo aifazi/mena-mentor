@@ -1,18 +1,19 @@
-'use client'
+'use client';
 
-import { useRouter } from 'next/navigation'
-import { api } from '@/lib/api'
-import { useQuery } from '@tanstack/react-query'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
+import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useI18n } from '@/i18n';
 
 interface Lead {
-  id: string
-  contact_name: string
-  contact_email: string
-  business_activity?: string
-  stage: string
-  created_at: string
+  id: string;
+  contact_name: string;
+  contact_email: string;
+  business_activity?: string;
+  stage: string;
+  created_at: string;
 }
 
 const stageColors: Record<string, string> = {
@@ -24,24 +25,30 @@ const stageColors: Record<string, string> = {
   negotiation: 'text-amber-500',
   won: 'text-primary',
   lost: 'text-destructive',
-}
+};
 
 export default function PortalRequestsPage() {
-  const router = useRouter()
+  const router = useRouter();
+  const { t } = useI18n();
+  const tr = t.customerPortal.requests;
+  const stageLabel = (s: string) =>
+    (t.statuses.leadStages as Record<string, string>)[s] ?? s.replace(/_/g, ' ');
 
   const { data: leadsData, isLoading } = useQuery({
     queryKey: ['customer', 'leads'],
     queryFn: () => api.get('/leads/'),
-  })
+  });
 
-  const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? []
+  const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? [];
 
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-6">
-        <p className="waypoint-label mb-1">Main</p>
-        <h1 className="font-display text-2xl font-semibold">My Requests</h1>
-        <p className="text-sm text-muted-foreground">{leads.length} total requests</p>
+        <p className="waypoint-label mb-1">{tr.main}</p>
+        <h1 className="font-display text-2xl font-semibold">{tr.title}</h1>
+        <p className="text-sm text-muted-foreground">
+          {leads.length} {tr.totalRequests}
+        </p>
       </div>
 
       {isLoading ? (
@@ -59,9 +66,7 @@ export default function PortalRequestsPage() {
           ))}
         </div>
       ) : leads.length === 0 ? (
-        <div className="py-12 text-center text-sm text-muted-foreground">
-          No requests found. Submit a new request through the wizard.
-        </div>
+        <div className="py-12 text-center text-sm text-muted-foreground">{tr.empty}</div>
       ) : (
         <div className="space-y-3">
           {leads.map((lead) => (
@@ -73,21 +78,19 @@ export default function PortalRequestsPage() {
                 <div>
                   <p className="font-medium text-foreground">{lead.contact_name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {lead.business_activity ?? 'Business setup request'}
+                    {lead.business_activity ?? tr.businessSetupRequest}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     {new Date(lead.created_at).toLocaleDateString()}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Badge className={stageColors[lead.stage] ?? ''}>
-                    {lead.stage.replace(/_/g, ' ')}
-                  </Badge>
+                  <Badge className={stageColors[lead.stage] ?? ''}>{stageLabel(lead.stage)}</Badge>
                   <button
                     onClick={() => router.push(`/portal/requests/${lead.id}`)}
                     className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
-                    Chat
+                    {tr.chat}
                   </button>
                 </div>
               </div>
@@ -96,5 +99,5 @@ export default function PortalRequestsPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
