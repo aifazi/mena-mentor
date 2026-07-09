@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/stores/auth-store';
 import { api } from '@/lib/api';
+import { useI18n } from '@/i18n';
 import QRCode from 'qrcode';
 
 type Tab = 'security' | 'sessions';
@@ -16,12 +17,16 @@ interface Session {
 export default function UserSettingsPage() {
   const user = useAuth((s) => s.user);
   const [tab, setTab] = useState<Tab>('security');
+  const { t } = useI18n();
+  const ts = t.userPortal.settings;
 
   return (
     <div className="p-6 lg:p-8 max-w-3xl mx-auto">
       <div className="mb-6">
-        <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">Account</p>
-        <h1 className="text-2xl font-bold">Settings</h1>
+        <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">
+          {t.userPortal.account}
+        </p>
+        <h1 className="text-2xl font-bold">{ts.title}</h1>
       </div>
 
       <div className="flex gap-4 mb-8 border-b border-border">
@@ -29,13 +34,13 @@ export default function UserSettingsPage() {
           onClick={() => setTab('security')}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 ${tab === 'security' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
-          Security
+          {ts.tabs.security}
         </button>
         <button
           onClick={() => setTab('sessions')}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 ${tab === 'sessions' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
-          Sessions
+          {ts.tabs.sessions}
         </button>
       </div>
 
@@ -46,6 +51,8 @@ export default function UserSettingsPage() {
 }
 
 function SecurityTab({ user }: { user: any }) {
+  const { t } = useI18n();
+  const tss = t.userPortal.settings.security;
   const [secret, setSecret] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
@@ -64,7 +71,7 @@ function SecurityTab({ user }: { user: any }) {
       const url = await QRCode.toDataURL(data.provisioning_uri, { width: 256, margin: 2 });
       setQrDataUrl(url);
     } catch (err: any) {
-      setMsg(err.response?.data?.detail || 'Failed to set up MFA');
+      setMsg(err.response?.data?.detail || tss.setupFailed);
       setMsgType('error');
     } finally {
       setLoading(false);
@@ -77,13 +84,13 @@ function SecurityTab({ user }: { user: any }) {
     try {
       await api.post('/auth/mfa/verify', { code: verifyCode });
       setMfaEnabled(true);
-      setMsg('MFA enabled successfully');
+      setMsg(tss.enabledMsg);
       setMsgType('success');
       setSecret('');
       setQrDataUrl('');
       setVerifyCode('');
     } catch (err: any) {
-      setMsg(err.response?.data?.detail || 'Invalid code');
+      setMsg(err.response?.data?.detail || tss.invalidCode);
       setMsgType('error');
     } finally {
       setLoading(false);
@@ -96,11 +103,11 @@ function SecurityTab({ user }: { user: any }) {
     try {
       await api.post('/auth/mfa/disable', { password: disablePassword });
       setMfaEnabled(false);
-      setMsg('MFA disabled');
+      setMsg(tss.disabledMsg);
       setMsgType('success');
       setDisablePassword('');
     } catch (err: any) {
-      setMsg(err.response?.data?.detail || 'Incorrect password');
+      setMsg(err.response?.data?.detail || tss.wrongPassword);
       setMsgType('error');
     } finally {
       setLoading(false);
@@ -112,10 +119,10 @@ function SecurityTab({ user }: { user: any }) {
     setMsg('');
     try {
       const { data } = await api.post('/auth/email/verify/send');
-      setMsg(data.message || 'Verification email sent');
+      setMsg(data.message || tss.verificationSent);
       setMsgType('success');
     } catch (err: any) {
-      setMsg(err.response?.data?.detail || 'Failed to send verification email');
+      setMsg(err.response?.data?.detail || tss.verificationFailed);
       setMsgType('error');
     } finally {
       setLoading(false);
@@ -125,28 +132,36 @@ function SecurityTab({ user }: { user: any }) {
   return (
     <div className="space-y-8">
       {msg && (
-        <div className={`text-xs rounded-xl px-4 py-3 border ${msgType === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-destructive/10 border-destructive/20 text-destructive'}`}>
+        <div
+          className={`text-xs rounded-xl px-4 py-3 border ${msgType === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-destructive/10 border-destructive/20 text-destructive'}`}
+        >
           {msg}
         </div>
       )}
 
       {/* MFA Section */}
       <div className="rounded-xl border border-border bg-card p-6 space-y-4">
-        <h3 className="text-sm font-semibold">Two-factor authentication</h3>
+        <h3 className="text-sm font-semibold">{tss.mfaTitle}</h3>
         {!mfaEnabled && !qrDataUrl && (
-          <button onClick={setupMfa} disabled={loading} className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50">
-            {loading ? 'Setting up...' : 'Set up authenticator app'}
+          <button
+            onClick={setupMfa}
+            disabled={loading}
+            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50"
+          >
+            {loading ? tss.settingUp : tss.setup}
           </button>
         )}
 
         {qrDataUrl && (
           <div className="space-y-4">
-            <p className="text-xs text-muted-foreground">Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)</p>
+            <p className="text-xs text-muted-foreground">{tss.scanHint}</p>
             <div className="inline-block p-3 bg-white rounded-xl">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrDataUrl} alt="MFA QR Code" className="w-48 h-48" />
             </div>
-            <p className="text-2xs text-muted-foreground break-all font-mono">Secret: {secret}</p>
+            <p className="text-2xs text-muted-foreground break-all font-mono">
+              {tss.secret}: {secret}
+            </p>
             <div className="flex gap-2">
               <input
                 value={verifyCode}
@@ -155,8 +170,12 @@ function SecurityTab({ user }: { user: any }) {
                 className="w-32 h-11 px-4 rounded-xl bg-background border border-border text-sm text-center tracking-[0.3em] focus:outline-none focus:border-primary/50"
                 inputMode="numeric"
               />
-              <button onClick={verifyMfa} disabled={loading || verifyCode.length !== 6} className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50">
-                Verify
+              <button
+                onClick={verifyMfa}
+                disabled={loading || verifyCode.length !== 6}
+                className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50"
+              >
+                {tss.verify}
               </button>
             </div>
           </div>
@@ -166,18 +185,22 @@ function SecurityTab({ user }: { user: any }) {
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-xs text-emerald-400">MFA is enabled</span>
+              <span className="text-xs text-emerald-400">{tss.enabled}</span>
             </div>
             <div className="flex gap-2">
               <input
                 type="password"
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
-                placeholder="Enter password to disable"
+                placeholder={tss.disablePlaceholder}
                 className="flex-1 h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50"
               />
-              <button onClick={disableMfa} disabled={loading || !disablePassword} className="bg-destructive text-destructive-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-destructive/90 transition-all disabled:opacity-50">
-                Disable
+              <button
+                onClick={disableMfa}
+                disabled={loading || !disablePassword}
+                className="bg-destructive text-destructive-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-destructive/90 transition-all disabled:opacity-50"
+              >
+                {tss.disable}
               </button>
             </div>
           </div>
@@ -186,16 +209,22 @@ function SecurityTab({ user }: { user: any }) {
 
       {/* Email Verification Section */}
       <div className="rounded-xl border border-border bg-card p-6 space-y-4">
-        <h3 className="text-sm font-semibold">Email verification</h3>
+        <h3 className="text-sm font-semibold">{tss.emailTitle}</h3>
         <div className="flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${user?.email_verified ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+          <span
+            className={`w-2 h-2 rounded-full ${user?.email_verified ? 'bg-emerald-500' : 'bg-amber-500'}`}
+          />
           <span className="text-xs text-muted-foreground">
-            {user?.email_verified ? 'Email verified' : 'Email not verified'}
+            {user?.email_verified ? tss.emailVerified : tss.emailNotVerified}
           </span>
         </div>
         {!user?.email_verified && (
-          <button onClick={sendVerifyEmail} disabled={loading} className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50">
-            {loading ? 'Sending...' : 'Send verification email'}
+          <button
+            onClick={sendVerifyEmail}
+            disabled={loading}
+            className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50"
+          >
+            {loading ? tss.sending : tss.sendVerification}
           </button>
         )}
       </div>
@@ -204,6 +233,8 @@ function SecurityTab({ user }: { user: any }) {
 }
 
 function SessionsTab() {
+  const { t } = useI18n();
+  const tse = t.userPortal.settings.sessions;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
@@ -215,7 +246,7 @@ function SessionsTab() {
       const { data } = await api.get('/auth/sessions');
       setSessions(data);
     } catch {
-      setMsg('Failed to load sessions');
+      setMsg(tse.loadFailed);
     } finally {
       setLoading(false);
     }
@@ -233,7 +264,7 @@ function SessionsTab() {
       await api.delete(`/auth/sessions/${id}`);
       setSessions((prev) => prev.filter((s) => s.id !== id));
     } catch {
-      setMsg('Failed to revoke session');
+      setMsg(tse.revokeFailed);
     }
   };
 
@@ -241,9 +272,9 @@ function SessionsTab() {
     try {
       await api.post('/auth/sessions/revoke-all');
       setSessions([]);
-      setMsg('All other sessions revoked');
+      setMsg(tse.allRevoked);
     } catch {
-      setMsg('Failed to revoke sessions');
+      setMsg(tse.revokeFailed);
     }
   };
 
@@ -255,36 +286,56 @@ function SessionsTab() {
         </div>
       )}
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Active sessions ({sessions.length})</h3>
+        <h3 className="text-sm font-semibold">
+          {tse.active} ({sessions.length})
+        </h3>
         {sessions.length > 0 && (
-          <button onClick={revokeAll} className="text-xs text-muted-foreground hover:text-destructive transition-colors">
-            Revoke all
+          <button
+            onClick={revokeAll}
+            className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+          >
+            {tse.revokeAll}
           </button>
         )}
       </div>
       {loading ? (
-        <p className="text-xs text-muted-foreground">Loading sessions...</p>
+        <p className="text-xs text-muted-foreground">{tse.loading}</p>
       ) : sessions.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No active sessions.</p>
+        <p className="text-xs text-muted-foreground">{tse.none}</p>
       ) : (
         <div className="space-y-2">
           {sessions.slice(0, 1).map((s) => (
-            <div key={s.id} className="flex items-center justify-between p-3 rounded-xl bg-card border border-border">
+            <div
+              key={s.id}
+              className="flex items-center justify-between p-3 rounded-xl bg-card border border-border"
+            >
               <div>
-                <p className="text-xs font-medium">Current session</p>
-                <p className="text-2xs text-muted-foreground">{new Date(s.created_at).toLocaleString()}</p>
+                <p className="text-xs font-medium">{tse.current}</p>
+                <p className="text-2xs text-muted-foreground">
+                  {new Date(s.created_at).toLocaleString()}
+                </p>
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
           ))}
           {sessions.slice(1).map((s) => (
-            <div key={s.id} className="flex items-center justify-between p-3 rounded-xl bg-card border border-border">
+            <div
+              key={s.id}
+              className="flex items-center justify-between p-3 rounded-xl bg-card border border-border"
+            >
               <div>
-                <p className="text-xs font-medium">{s.device_fingerprint ? 'Known device' : 'Unknown device'}</p>
-                <p className="text-2xs text-muted-foreground">{new Date(s.created_at).toLocaleString()}</p>
+                <p className="text-xs font-medium">
+                  {s.device_fingerprint ? tse.knownDevice : tse.unknownDevice}
+                </p>
+                <p className="text-2xs text-muted-foreground">
+                  {new Date(s.created_at).toLocaleString()}
+                </p>
               </div>
-              <button onClick={() => revoke(s.id)} className="text-2xs text-muted-foreground hover:text-destructive transition-colors">
-                Revoke
+              <button
+                onClick={() => revoke(s.id)}
+                className="text-2xs text-muted-foreground hover:text-destructive transition-colors"
+              >
+                {tse.revoke}
               </button>
             </div>
           ))}

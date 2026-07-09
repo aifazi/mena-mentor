@@ -3,26 +3,42 @@
 import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { useNotifications } from '@/stores/notification-store';
+import { useI18n } from '@/i18n';
 
 export default function UserNotificationsPage() {
-  const { notifications, unreadCount, fetch: fetchNotifications, markRead, markAllRead, isLoading } = useNotifications();
+  const {
+    notifications,
+    unreadCount,
+    fetch: fetchNotifications,
+    markRead,
+    markAllRead,
+    isLoading,
+  } = useNotifications();
+  const { t } = useI18n();
+  const tn = t.userPortal.notifications;
 
-  useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
 
   return (
     <div className="p-6 lg:p-8 max-w-3xl mx-auto">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">Account</p>
-          <h1 className="text-2xl font-bold">Notifications</h1>
-          <p className="text-sm text-muted-foreground mt-1">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}</p>
+          <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">
+            {t.userPortal.account}
+          </p>
+          <h1 className="text-2xl font-bold">{tn.title}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            {unreadCount > 0 ? `${unreadCount} ${tn.unread}` : tn.allCaughtUp}
+          </p>
         </div>
         {unreadCount > 0 && (
           <button
             onClick={markAllRead}
             className="inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
           >
-            Mark All Read
+            {tn.markAllRead}
           </button>
         )}
       </div>
@@ -35,10 +51,20 @@ export default function UserNotificationsPage() {
         </div>
       ) : notifications.length === 0 ? (
         <div className="text-center py-20">
-          <svg className="w-12 h-12 mx-auto mb-4 text-muted-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+          <svg
+            className="w-12 h-12 mx-auto mb-4 text-muted-foreground/30"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={1}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+            />
           </svg>
-          <p className="text-sm text-muted-foreground">No notifications yet</p>
+          <p className="text-sm text-muted-foreground">{tn.empty}</p>
         </div>
       ) : (
         <div className="space-y-2">
