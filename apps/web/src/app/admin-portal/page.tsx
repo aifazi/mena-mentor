@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { api } from '@/lib/api';
+import { useI18n } from '@/i18n';
 
 const container = {
   hidden: { opacity: 0 },
@@ -14,14 +15,48 @@ const item = {
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' as const } },
 };
 
-const STAT_CARDS = [
-  { key: 'revenue', label: 'Revenue (Today)', icon: '💰', color: 'hsl(var(--primary))', bg: 'hsl(var(--primary) / 0.1)', format: (v: number) => `AED ${v.toLocaleString()}` },
-  { key: 'leads', label: 'New Leads', icon: '📋', color: 'hsl(var(--muted-foreground))', bg: 'hsl(var(--muted-foreground) / 0.08)', format: (v: number) => String(v) },
-  { key: 'appointments', label: 'Appointments Today', icon: '📅', color: 'hsl(var(--primary))', bg: 'hsl(var(--primary) / 0.1)', format: (v: number) => String(v) },
-  { key: 'tasks', label: 'Open Tasks', icon: '✅', color: 'hsl(var(--muted-foreground))', bg: 'hsl(var(--muted-foreground) / 0.08)', format: (v: number) => String(v) },
-];
+const STAT_META = [
+  {
+    key: 'revenue',
+    labelKey: 'revenue',
+    icon: '💰',
+    color: 'hsl(var(--primary))',
+    bg: 'hsl(var(--primary) / 0.1)',
+    format: (v: number) => `AED ${v.toLocaleString()}`,
+  },
+  {
+    key: 'leads',
+    labelKey: 'newLeads',
+    icon: '📋',
+    color: 'hsl(var(--muted-foreground))',
+    bg: 'hsl(var(--muted-foreground) / 0.08)',
+    format: (v: number) => String(v),
+  },
+  {
+    key: 'appointments',
+    labelKey: 'appointmentsToday',
+    icon: '📅',
+    color: 'hsl(var(--primary))',
+    bg: 'hsl(var(--primary) / 0.1)',
+    format: (v: number) => String(v),
+  },
+  {
+    key: 'tasks',
+    labelKey: 'openTasks',
+    icon: '✅',
+    color: 'hsl(var(--muted-foreground))',
+    bg: 'hsl(var(--muted-foreground) / 0.08)',
+    format: (v: number) => String(v),
+  },
+] as const;
 
 export default function AdminPortalDashboard() {
+  const { t, locale } = useI18n();
+  const td = t.adminPortal.dashboard;
+  const STAT_CARDS = STAT_META.map((c) => ({ ...c, label: td[c.labelKey as keyof typeof td] }));
+  const stageLabel = (s: string) =>
+    (t.statuses.leadStages as Record<string, string>)[s] ?? s?.replace('_', ' ');
+
   const { data: stats, isLoading } = useQuery({
     queryKey: ['admin-stats'],
     queryFn: () => api.get('/admin/dashboard/stats').then((r) => r.data),
@@ -40,7 +75,12 @@ export default function AdminPortalDashboard() {
     staleTime: 15000,
   });
 
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const today = new Date().toLocaleDateString(locale === 'ar' ? 'ar-AE' : 'en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
   return (
     <motion.div
@@ -51,8 +91,8 @@ export default function AdminPortalDashboard() {
     >
       {/* Header */}
       <motion.div variants={item} className="mb-10">
-        <p className="waypoint-label mb-1.5">Overview</p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight">Admin Dashboard</h1>
+        <p className="waypoint-label mb-1.5">{td.overview}</p>
+        <h1 className="font-display text-3xl font-semibold tracking-tight">{td.title}</h1>
         <p className="text-sm text-muted-foreground mt-1.5">{today}</p>
       </motion.div>
 
@@ -65,10 +105,18 @@ export default function AdminPortalDashboard() {
             whileHover={{ y: -3 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
           >
-            <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: card.color }} />
+            <div
+              className="absolute top-0 left-0 right-0 h-[3px]"
+              style={{ background: card.color }}
+            />
             <div className="flex items-start justify-between mb-3">
               <span className="waypoint-label leading-tight">{card.label}</span>
-              <span className="corner-cut w-8 h-8 flex items-center justify-center text-sm shrink-0" style={{ background: card.bg }}>{card.icon}</span>
+              <span
+                className="corner-cut w-8 h-8 flex items-center justify-center text-sm shrink-0"
+                style={{ background: card.bg }}
+              >
+                {card.icon}
+              </span>
             </div>
             {isLoading ? (
               <div className="h-8 w-20 bg-muted animate-pulse corner-cut" />
@@ -91,12 +139,17 @@ export default function AdminPortalDashboard() {
         {/* Recent Leads */}
         <div className="portal-card overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-            <span className="waypoint-label">Recent Leads</span>
-            <a href="/admin-portal/leads" className="text-xs text-primary hover:opacity-70 transition-opacity font-medium">View all →</a>
+            <span className="waypoint-label">{td.recentLeads}</span>
+            <a
+              href="/admin-portal/leads"
+              className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
+            >
+              {td.viewAll} →
+            </a>
           </div>
           <div className="p-4">
             {leads?.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">No leads yet</p>
+              <p className="text-sm text-muted-foreground text-center py-8">{td.noLeads}</p>
             ) : (
               <div>
                 {(leads || []).slice(0, 5).map((lead: any, i: number) => (
@@ -108,15 +161,23 @@ export default function AdminPortalDashboard() {
                     className="flex items-center justify-between px-2 py-3 corner-cut hover:bg-muted/60 transition-colors"
                   >
                     <div>
-                      <p className="text-sm font-medium text-foreground">{lead.contact_name || 'Anonymous'}</p>
-                      <p className="text-xs text-muted-foreground">{lead.business_activity || lead.source}</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {lead.contact_name || td.anonymous}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {lead.business_activity || lead.source}
+                      </p>
                     </div>
-                    <span className={`status-tag capitalize ${
-                      lead.stage === 'new_lead' ? 'text-muted-foreground' :
-                      lead.stage === 'won' ? 'text-primary' :
-                      'text-muted-foreground'
-                    }`}>
-                      {lead.stage?.replace('_', ' ')}
+                    <span
+                      className={`status-tag capitalize ${
+                        lead.stage === 'new_lead'
+                          ? 'text-muted-foreground'
+                          : lead.stage === 'won'
+                            ? 'text-primary'
+                            : 'text-muted-foreground'
+                      }`}
+                    >
+                      {stageLabel(lead.stage)}
                     </span>
                   </motion.div>
                 ))}
@@ -128,12 +189,17 @@ export default function AdminPortalDashboard() {
         {/* Upcoming Appointments */}
         <div className="portal-card overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-            <span className="waypoint-label">Upcoming Appointments</span>
-            <a href="/admin-portal/appointments" className="text-xs text-primary hover:opacity-70 transition-opacity font-medium">View all →</a>
+            <span className="waypoint-label">{td.upcomingAppointments}</span>
+            <a
+              href="/admin-portal/appointments"
+              className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
+            >
+              {td.viewAll} →
+            </a>
           </div>
           <div className="p-4">
-            {(!appointments || appointments.length === 0) ? (
-              <p className="text-sm text-muted-foreground text-center py-8">No upcoming appointments</p>
+            {!appointments || appointments.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">{td.noAppointments}</p>
             ) : (
               <div>
                 {appointments.slice(0, 5).map((apt: any, i: number) => (
@@ -145,11 +211,17 @@ export default function AdminPortalDashboard() {
                     className="flex items-center justify-between px-2 py-3 corner-cut hover:bg-muted/60 transition-colors"
                   >
                     <div>
-                      <p className="text-sm font-medium text-foreground">{apt.consultant_name || 'Unassigned'}</p>
-                      <p className="text-xs text-muted-foreground">{apt.service_type || apt.type}</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {apt.consultant_name || td.unassigned}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {apt.service_type || apt.type}
+                      </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-mono font-medium">{apt.start_time?.slice(0, 5)} - {apt.end_time?.slice(0, 5)}</p>
+                      <p className="text-sm font-mono font-medium">
+                        {apt.start_time?.slice(0, 5)} - {apt.end_time?.slice(0, 5)}
+                      </p>
                       <p className="text-xs text-muted-foreground">{apt.appointment_date}</p>
                     </div>
                   </motion.div>

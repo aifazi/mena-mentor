@@ -1,69 +1,75 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { api } from '@/lib/api'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useI18n } from '@/i18n';
 
 export default function AdminNewsletterPage() {
-  const queryClient = useQueryClient()
+  const { t } = useI18n();
+  const tn = t.adminPortal.newsletter;
+  const queryClient = useQueryClient();
 
-  const [subject, setSubject] = useState('')
-  const [bodyText, setBodyText] = useState('')
-  const [bodyHtml, setBodyHtml] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [showConfirm, setShowConfirm] = useState(false)
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [subject, setSubject] = useState('');
+  const [bodyText, setBodyText] = useState('');
+  const [bodyHtml, setBodyHtml] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['newsletter-stats'],
     queryFn: async () => {
-      const res = await api.get('/newsletter/stats')
-      return res.data
+      const res = await api.get('/newsletter/stats');
+      return res.data;
     },
-  })
+  });
 
   const { data: subscribers, isLoading: subscribersLoading } = useQuery({
     queryKey: ['newsletter-subscribers'],
     queryFn: async () => {
-      const res = await api.get('/newsletter/subscribers')
-      return res.data
+      const res = await api.get('/newsletter/subscribers');
+      return res.data;
     },
-  })
+  });
 
   const sendMutation = useMutation({
     mutationFn: async (data: { subject: string; body_text: string; body_html: string }) => {
-      const res = await api.post('/newsletter/send', data)
-      return res.data
+      const res = await api.post('/newsletter/send', data);
+      return res.data;
     },
     onSuccess: () => {
-      setMessage({ type: 'success', text: 'Newsletter sent successfully to all subscribers.' })
-      setSubject('')
-      setBodyText('')
-      setBodyHtml('')
-      setShowConfirm(false)
-      queryClient.invalidateQueries({ queryKey: ['newsletter-stats'] })
+      setMessage({ type: 'success', text: tn.sentSuccess });
+      setSubject('');
+      setBodyText('');
+      setBodyHtml('');
+      setShowConfirm(false);
+      queryClient.invalidateQueries({ queryKey: ['newsletter-stats'] });
     },
     onError: (error: any) => {
-      setMessage({ type: 'error', text: error?.response?.data?.detail || 'Failed to send newsletter.' })
-      setShowConfirm(false)
+      setMessage({ type: 'error', text: error?.response?.data?.detail || tn.sendFailed });
+      setShowConfirm(false);
     },
-  })
+  });
 
   const handleSend = () => {
-    sendMutation.mutate({ subject, body_text: bodyText, body_html: bodyHtml })
-  }
+    sendMutation.mutate({ subject, body_text: bodyText, body_html: bodyHtml });
+  };
 
-  const filteredSubscribers = subscribers?.filter((sub: any) =>
-    sub.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    sub.full_name?.toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const filteredSubscribers = subscribers?.filter(
+    (sub: any) =>
+      sub.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      sub.full_name?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-6">
-        <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">Communication</p>
-        <h1 className="text-2xl font-bold">Newsletter</h1>
-        <p className="text-sm text-muted-foreground mt-1">Compose and send newsletters to all subscribers.</p>
+        <p className="text-[10px] font-mono tracking-[3px] text-muted-foreground uppercase mb-1">
+          {tn.communication}
+        </p>
+        <h1 className="text-2xl font-bold">{tn.title}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{tn.subtitle}</p>
       </div>
 
       <div className="space-y-8">
@@ -81,35 +87,35 @@ export default function AdminNewsletterPage() {
 
         {/* Compose Section */}
         <div className="rounded-xl border border-border bg-card p-6">
-          <h2 className="text-lg font-semibold mb-4">Compose Newsletter</h2>
+          <h2 className="text-lg font-semibold mb-4">{tn.compose}</h2>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Subject</label>
+              <label className="block text-sm font-medium mb-1.5">{tn.subject}</label>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="Enter newsletter subject"
+                placeholder={tn.subjectPlaceholder}
                 className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">Body (Plain Text)</label>
+              <label className="block text-sm font-medium mb-1.5">{tn.bodyText}</label>
               <textarea
                 value={bodyText}
                 onChange={(e) => setBodyText(e.target.value)}
-                placeholder="Enter newsletter body in plain text"
+                placeholder={tn.bodyTextPlaceholder}
                 className="flex min-h-[120px] w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">Body (HTML) — Optional</label>
+              <label className="block text-sm font-medium mb-1.5">{tn.bodyHtml}</label>
               <textarea
                 value={bodyHtml}
                 onChange={(e) => setBodyHtml(e.target.value)}
-                placeholder="Enter newsletter body in HTML (optional)"
+                placeholder={tn.bodyHtmlPlaceholder}
                 className="flex min-h-[120px] w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
             </div>
@@ -117,15 +123,15 @@ export default function AdminNewsletterPage() {
             <button
               onClick={() => {
                 if (!subject.trim() || !bodyText.trim()) {
-                  setMessage({ type: 'error', text: 'Subject and plain text body are required.' })
-                  return
+                  setMessage({ type: 'error', text: tn.requiredFields });
+                  return;
                 }
-                setShowConfirm(true)
+                setShowConfirm(true);
               }}
               className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               disabled={sendMutation.isPending}
             >
-              {sendMutation.isPending ? 'Sending...' : 'Send to All Subscribers'}
+              {sendMutation.isPending ? tn.sending : tn.sendToAll}
             </button>
           </div>
         </div>
@@ -134,24 +140,24 @@ export default function AdminNewsletterPage() {
         {showConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
             <div className="rounded-xl border border-border bg-card p-6 w-full max-w-md shadow-lg">
-              <h3 className="text-lg font-semibold mb-2">Confirm Send</h3>
+              <h3 className="text-lg font-semibold mb-2">{tn.confirmTitle}</h3>
               <p className="text-sm text-muted-foreground mb-4">
-                You are about to send this newsletter to{' '}
+                {tn.confirmDescA}{' '}
                 <span className="font-medium text-foreground">{stats?.total_subscribers ?? 0}</span>{' '}
-                subscriber(s). This action cannot be undone.
+                {tn.confirmDescB}
               </p>
               <div className="flex justify-end gap-3">
                 <button
                   onClick={() => setShowConfirm(false)}
                   className="inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-accent"
                 >
-                  Cancel
+                  {tn.cancel}
                 </button>
                 <button
                   onClick={handleSend}
                   className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                 >
-                  Confirm Send
+                  {tn.confirmSend}
                 </button>
               </div>
             </div>
@@ -161,9 +167,9 @@ export default function AdminNewsletterPage() {
         {/* Subscribers Section */}
         <div className="rounded-xl border border-border bg-card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Subscribers</h2>
+            <h2 className="text-lg font-semibold">{tn.subscribers}</h2>
             <span className="text-sm text-muted-foreground">
-              {statsLoading ? 'Loading...' : `${stats?.total_subscribers ?? 0} total`}
+              {statsLoading ? tn.loading : `${stats?.total_subscribers ?? 0} ${tn.totalSuffix}`}
             </span>
           </div>
 
@@ -172,24 +178,32 @@ export default function AdminNewsletterPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by email or name..."
+              placeholder={tn.searchPlaceholder}
               className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
             />
           </div>
 
           {subscribersLoading ? (
-            <p className="text-sm text-muted-foreground">Loading subscribers...</p>
+            <p className="text-sm text-muted-foreground">{tn.loadingSubs}</p>
           ) : filteredSubscribers?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No subscribers found.</p>
+            <p className="text-sm text-muted-foreground">{tn.noSubs}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">Email</th>
-                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">Name</th>
-                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">Status</th>
-                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">Subscribed On</th>
+                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">
+                      {tn.email}
+                    </th>
+                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">
+                      {tn.name}
+                    </th>
+                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">
+                      {tn.status}
+                    </th>
+                    <th className="text-left py-3 px-4 font-medium text-muted-foreground">
+                      {tn.subscribedOn}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -205,12 +219,10 @@ export default function AdminNewsletterPage() {
                               : 'bg-red-100 text-red-800'
                           }`}
                         >
-                          {sub.is_active ? 'Active' : 'Inactive'}
+                          {sub.is_active ? tn.active : tn.inactive}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
-                        {new Date(sub.created_at).toLocaleDateString()}
-                      </td>
+                      <td className="py-3 px-4">{new Date(sub.created_at).toLocaleDateString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -220,5 +232,5 @@ export default function AdminNewsletterPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
