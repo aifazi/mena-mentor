@@ -1,43 +1,44 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { api } from '@/lib/api'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useI18n } from '@/i18n';
 
 interface Lead {
-  id: string
-  contact_name: string
-  contact_email: string
-  contact_phone?: string
-  business_activity?: string
-  stage: string
-  assigned_to?: string
-  assigned_to_name?: string
-  created_at: string
+  id: string;
+  contact_name: string;
+  contact_email: string;
+  contact_phone?: string;
+  business_activity?: string;
+  stage: string;
+  assigned_to?: string;
+  assigned_to_name?: string;
+  created_at: string;
 }
 
 interface Consultant {
-  id: string
-  full_name: string
-  email: string
+  id: string;
+  full_name: string;
+  email: string;
 }
-
-const STAGE_OPTIONS = [
-  { value: 'all', label: 'All Stages' },
-  { value: 'new_lead', label: 'New Lead' },
-  { value: 'assigned', label: 'Assigned' },
-  { value: 'contacted', label: 'Contacted' },
-  { value: 'qualified', label: 'Qualified' },
-  { value: 'proposal_sent', label: 'Proposal Sent' },
-  { value: 'negotiation', label: 'Negotiation' },
-  { value: 'won', label: 'Won' },
-  { value: 'lost', label: 'Lost' },
-]
 
 const stageColors: Record<string, string> = {
   new_lead: 'text-muted-foreground',
@@ -48,67 +49,78 @@ const stageColors: Record<string, string> = {
   negotiation: 'text-amber-500',
   won: 'text-primary',
   lost: 'text-destructive',
-}
+};
 
 export default function AdminLeadsPage() {
-  const router = useRouter()
-  const queryClient = useQueryClient()
-  const [stageFilter, setStageFilter] = useState('all')
-  const [search, setSearch] = useState('')
-  const [assignModalLead, setAssignModalLead] = useState<Lead | null>(null)
-  const [selectedConsultant, setSelectedConsultant] = useState('')
+  const router = useRouter();
+  const { t, locale } = useI18n();
+  const tl = t.adminPortal.leads;
+  const stageLabel = (s: string) =>
+    (t.statuses.leadStages as Record<string, string>)[s] ?? s.replace(/_/g, ' ');
+  const stageOptions = [
+    { value: 'all', label: tl.allStages },
+    ...Object.entries(t.statuses.leadStages).map(([value, label]) => ({ value, label })),
+  ];
+  const queryClient = useQueryClient();
+  const [stageFilter, setStageFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [assignModalLead, setAssignModalLead] = useState<Lead | null>(null);
+  const [selectedConsultant, setSelectedConsultant] = useState('');
 
   const { data: leadsData, isLoading: leadsLoading } = useQuery({
     queryKey: ['admin', 'leads', stageFilter],
-    queryFn: () => api.get('/leads/', { params: stageFilter !== 'all' ? { stage: stageFilter } : {} }),
-  })
+    queryFn: () =>
+      api.get('/leads/', { params: stageFilter !== 'all' ? { stage: stageFilter } : {} }),
+  });
 
   const { data: consultantsData } = useQuery({
     queryKey: ['admin', 'consultants'],
     queryFn: () => api.get('/admin/users', { params: { role: 'consultant' } }),
-  })
+  });
 
   const assignMutation = useMutation({
     mutationFn: ({ leadId, userId }: { leadId: string; userId: string }) =>
       api.put(`/leads/${leadId}/assign`, { assigned_to: userId }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] })
-      setAssignModalLead(null)
-      setSelectedConsultant('')
+      queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] });
+      setAssignModalLead(null);
+      setSelectedConsultant('');
     },
-  })
+  });
 
-  const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? []
-  const consultants: Consultant[] = consultantsData?.data?.users ?? consultantsData?.data ?? []
+  const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? [];
+  const consultants: Consultant[] = consultantsData?.data?.users ?? consultantsData?.data ?? [];
 
   const filteredLeads = leads.filter(
     (l) =>
       l.contact_name?.toLowerCase().includes(search.toLowerCase()) ||
-      l.contact_email?.toLowerCase().includes(search.toLowerCase()),
-  )
+      l.contact_email?.toLowerCase().includes(search.toLowerCase())
+  );
 
-  const totalCount = leadsData?.data?.total ?? filteredLeads.length
+  const totalCount = leadsData?.data?.total ?? filteredLeads.length;
 
   const handleAssign = () => {
-    if (!assignModalLead || !selectedConsultant) return
-    assignMutation.mutate({ leadId: assignModalLead.id, userId: selectedConsultant })
-  }
+    if (!assignModalLead || !selectedConsultant) return;
+    assignMutation.mutate({ leadId: assignModalLead.id, userId: selectedConsultant });
+  };
 
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="waypoint-label mb-1">Sales</p>
-          <h1 className="font-display text-2xl font-semibold">Lead Management</h1>
-          <p className="text-sm text-muted-foreground">{totalCount} total leads</p>
+          <p className="waypoint-label mb-1">{tl.sales}</p>
+          <h1 className="font-display text-2xl font-semibold">{tl.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {totalCount} {tl.totalLeads}
+          </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Select value={stageFilter} onValueChange={setStageFilter}>
             <SelectTrigger className="w-full sm:w-48">
-              <SelectValue placeholder="Filter by stage" />
+              <SelectValue placeholder={tl.filterByStage} />
             </SelectTrigger>
             <SelectContent>
-              {STAGE_OPTIONS.map((opt) => (
+              {stageOptions.map((opt) => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
                 </SelectItem>
@@ -117,7 +129,7 @@ export default function AdminLeadsPage() {
           </Select>
           <input
             type="text"
-            placeholder="Search by name or email..."
+            placeholder={tl.searchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex h-10 w-full corner-cut border border-border bg-background px-3 py-2 text-sm sm:w-64"
@@ -144,31 +156,54 @@ export default function AdminLeadsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/50">
-                  <th className="pb-3 pt-4 px-4 text-left font-medium text-muted-foreground">Name</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Email</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Phone</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Business Activity</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Stage</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Assigned To</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Date</th>
-                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">Actions</th>
+                  <th className="pb-3 pt-4 px-4 text-left font-medium text-muted-foreground">
+                    {tl.name}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.email}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.phone}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.businessActivity}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.stage}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.assignedTo}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.date}
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    {tl.actions}
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {filteredLeads.map((lead) => (
-                  <tr key={lead.id} className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors">
+                  <tr
+                    key={lead.id}
+                    className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors"
+                  >
                     <td className="py-3 px-4 text-foreground">{lead.contact_name}</td>
                     <td className="py-3 text-muted-foreground">{lead.contact_email}</td>
                     <td className="py-3 text-muted-foreground">{lead.contact_phone ?? '—'}</td>
                     <td className="py-3 text-muted-foreground">{lead.business_activity ?? '—'}</td>
                     <td className="py-3">
                       <Badge className={stageColors[lead.stage] ?? ''}>
-                        {lead.stage.replace(/_/g, ' ')}
+                        {stageLabel(lead.stage)}
                       </Badge>
                     </td>
-                    <td className="py-3 text-muted-foreground">{lead.assigned_to_name ?? 'Unassigned'}</td>
                     <td className="py-3 text-muted-foreground">
-                      {new Date(lead.created_at).toLocaleDateString()}
+                      {lead.assigned_to_name ?? tl.unassigned}
+                    </td>
+                    <td className="py-3 text-muted-foreground">
+                      {new Date(lead.created_at).toLocaleDateString(
+                        locale === 'ar' ? 'ar-AE' : 'en-US'
+                      )}
                     </td>
                     <td className="py-3">
                       <div className="flex items-center gap-2">
@@ -177,14 +212,14 @@ export default function AdminLeadsPage() {
                             onClick={() => setAssignModalLead(lead)}
                             className="corner-cut inline-flex items-center justify-center bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                           >
-                            Assign
+                            {tl.assign}
                           </button>
                         )}
                         <button
                           onClick={() => router.push(`/admin-portal/leads/${lead.id}`)}
                           className="corner-cut inline-flex items-center justify-center border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors"
                         >
-                          View
+                          {tl.view}
                         </button>
                       </div>
                     </td>
@@ -193,7 +228,7 @@ export default function AdminLeadsPage() {
                 {filteredLeads.length === 0 && (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
-                      No leads found.
+                      {tl.noLeads}
                     </td>
                   </tr>
                 )}
@@ -203,18 +238,28 @@ export default function AdminLeadsPage() {
         </div>
       )}
 
-      <Dialog open={!!assignModalLead} onOpenChange={(open) => { if (!open) { setAssignModalLead(null); setSelectedConsultant('') } }}>
+      <Dialog
+        open={!!assignModalLead}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAssignModalLead(null);
+            setSelectedConsultant('');
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Assign Lead to Consultant</DialogTitle>
+            <DialogTitle>{tl.assignTitle}</DialogTitle>
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm text-muted-foreground mb-4">
-              Assign <span className="font-medium text-foreground">{assignModalLead?.contact_name}</span> to:
+              {tl.assignToA}{' '}
+              <span className="font-medium text-foreground">{assignModalLead?.contact_name}</span>{' '}
+              {tl.assignToB}
             </p>
             <Select value={selectedConsultant} onValueChange={setSelectedConsultant}>
               <SelectTrigger>
-                <SelectValue placeholder="Select a consultant" />
+                <SelectValue placeholder={tl.selectConsultant} />
               </SelectTrigger>
               <SelectContent>
                 {consultants.map((c) => (
@@ -227,21 +272,24 @@ export default function AdminLeadsPage() {
           </div>
           <DialogFooter>
             <button
-              onClick={() => { setAssignModalLead(null); setSelectedConsultant('') }}
+              onClick={() => {
+                setAssignModalLead(null);
+                setSelectedConsultant('');
+              }}
               className="corner-cut inline-flex items-center justify-center border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
             >
-              Cancel
+              {tl.cancel}
             </button>
             <button
               onClick={handleAssign}
               disabled={!selectedConsultant || assignMutation.isPending}
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {assignMutation.isPending ? 'Assigning...' : 'Assign'}
+              {assignMutation.isPending ? tl.assigning : tl.assign}
             </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }

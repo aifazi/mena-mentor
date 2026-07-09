@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 
 interface Appointment {
   id: string;
@@ -20,16 +21,20 @@ interface Appointment {
   notes?: string | null;
 }
 
-const STATUS_META: Record<string, { label: string; className: string }> = {
-  booked: { label: 'Confirmed', className: 'text-primary' },
-  pending: { label: 'Pending', className: 'text-amber-500' },
-  completed: { label: 'Completed', className: 'text-muted-foreground' },
-  cancelled: { label: 'Cancelled', className: 'text-destructive' },
+const STATUS_CLASS: Record<string, string> = {
+  booked: 'text-primary',
+  pending: 'text-amber-500',
+  completed: 'text-muted-foreground',
+  cancelled: 'text-destructive',
 };
 
-function formatDayLabel(dateStr: string) {
+function formatDayLabel(dateStr: string, locale: string) {
   const date = new Date(`${dateStr}T00:00:00`);
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(locale === 'ar' ? 'ar-AE' : undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 /**
@@ -39,7 +44,11 @@ function formatDayLabel(dateStr: string) {
  * importing another page (the previous pattern).
  */
 export function AppointmentsView() {
+  const { t, locale } = useI18n();
+  const ta = t.appointments;
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const filterLabel = (s: string) => (ta.filters as Record<string, string>)[s] ?? s;
+  const statusLabel = (s: string) => (ta.statusLabels as Record<string, string>)[s] ?? s;
 
   const { data, isLoading } = useQuery({
     queryKey: ['appointments'],
@@ -65,9 +74,11 @@ export function AppointmentsView() {
     <div className="p-6 lg:p-8 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
-          <p className="waypoint-label mb-1">Main</p>
-          <h1 className="font-display text-2xl font-semibold">Appointments</h1>
-          <p className="text-sm text-muted-foreground">{appointments.length} total</p>
+          <p className="waypoint-label mb-1">{ta.main}</p>
+          <h1 className="font-display text-2xl font-semibold">{ta.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {appointments.length} {ta.total}
+          </p>
         </div>
         <div className="flex gap-1.5 flex-wrap">
           {['all', 'booked', 'pending', 'completed', 'cancelled'].map((s) => (
@@ -81,7 +92,7 @@ export function AppointmentsView() {
                   : 'text-muted-foreground border-border hover:bg-muted'
               )}
             >
-              {s}
+              {filterLabel(s)}
             </button>
           ))}
         </div>
@@ -98,19 +109,19 @@ export function AppointmentsView() {
         </div>
       ) : grouped.length === 0 ? (
         <div className="py-16 text-center text-sm text-muted-foreground border border-dashed border-border corner-cut">
-          No appointments found.
+          {ta.empty}
         </div>
       ) : (
         <div className="space-y-8">
           {grouped.map(([date, dayAppointments]) => (
             <div key={date}>
-              <div className="waypoint-label mb-3">{formatDayLabel(date)}</div>
+              <div className="waypoint-label mb-3">{formatDayLabel(date, locale)}</div>
               <div className="space-y-2.5">
                 {dayAppointments
                   .sort((a, b) => a.start_time.localeCompare(b.start_time))
                   .map((apt) => {
-                    const meta = STATUS_META[apt.status] ?? { label: apt.status, className: 'text-muted-foreground' };
-                    const person = apt.customer_name || apt.consultant_name || 'Appointment';
+                    const statusClass = STATUS_CLASS[apt.status] ?? 'text-muted-foreground';
+                    const person = apt.customer_name || apt.consultant_name || ta.appointment;
                     return (
                       <div
                         key={apt.id}
@@ -123,11 +134,13 @@ export function AppointmentsView() {
                           <div className="min-w-0">
                             <p className="font-medium text-sm truncate">{person}</p>
                             <p className="text-xs text-muted-foreground truncate">
-                              {apt.service_type ?? apt.type ?? 'Consultation'}
+                              {apt.service_type ?? apt.type ?? ta.consultation}
                             </p>
                           </div>
                         </div>
-                        <div className={cn('status-tag shrink-0', meta.className)}>{meta.label}</div>
+                        <div className={cn('status-tag shrink-0', statusClass)}>
+                          {statusLabel(apt.status)}
+                        </div>
                       </div>
                     );
                   })}
