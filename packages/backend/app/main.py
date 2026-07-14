@@ -6,8 +6,11 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.core.config import settings
 from app.core.middleware import SecurityHeadersMiddleware, CSRFMiddleware
+from app.core.org_context import OrgContextMiddleware
 from app.core.limiter import limiter
-from app.api.v1 import auth, account, customers, applications, documents, appointments, messages, leads, tasks, services, wizard, notifications, admin, reports, email_log, newsletter
+from app.api.v1 import auth, account, customers, applications, documents, appointments, messages, leads, tasks, services, wizard, notifications, admin, reports, email_log, newsletter, employees, teams, tickets, organizations, leaves
+from app.api.v1 import requests as company_requests
+from app.api.v1 import forms
 
 
 @asynccontextmanager
@@ -47,6 +50,9 @@ app.add_middleware(CSRFMiddleware)
 # Security Headers
 app.add_middleware(SecurityHeadersMiddleware)
 
+# Org Context (subdomain-based multi-tenancy)
+app.add_middleware(OrgContextMiddleware)
+
 # API Routes
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(account.router, prefix="/api/v1/auth", tags=["Account"])
@@ -64,6 +70,13 @@ app.include_router(admin.router, prefix="/api/v1/admin", tags=["Admin"])
 app.include_router(reports.router, prefix="/api/v1/reports", tags=["Reports"])
 app.include_router(email_log.router, prefix="/api/v1/email-logs", tags=["Email Logs"])
 app.include_router(newsletter.router, prefix="/api/v1/newsletter", tags=["Newsletter"])
+app.include_router(employees.router, prefix="/api/v1/admin", tags=["Employees"])
+app.include_router(teams.router, prefix="/api/v1/admin", tags=["Teams"])
+app.include_router(tickets.router, prefix="/api/v1/tickets", tags=["Tickets"])
+app.include_router(organizations.router, prefix="/api/v1/organizations", tags=["Organizations"])
+app.include_router(leaves.router, prefix="/api/v1/leaves", tags=["Leave Management"])
+app.include_router(company_requests.router, prefix="/api/v1/requests", tags=["Company Requests"])
+app.include_router(forms.router, prefix="/api/v1/forms", tags=["Form Builder"])
 
 
 @app.get("/health")

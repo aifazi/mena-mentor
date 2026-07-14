@@ -18,11 +18,13 @@ class Customer(Base):
     residency_status = Column(String(20), nullable=True)  # uae_resident, outside_uae
     preferred_contact_method = Column(String(20), nullable=True)  # email, phone, whatsapp
     preferred_contact_time = Column(String(50), nullable=True)
+    account_manager_id = Column(UUID(as_uuid=True), ForeignKey("employees.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
     user = relationship("User", back_populates="customer_profile")
+    account_manager = relationship("Employee", foreign_keys=[account_manager_id])
     business_profiles = relationship("BusinessProfile", back_populates="customer", cascade="all, delete-orphan")
     applications = relationship("Application", back_populates="customer")
     documents = relationship("Document", back_populates="customer")
@@ -32,7 +34,7 @@ class BusinessProfile(Base):
     __tablename__ = "business_profiles"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False)
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
     intended_business_activity = Column(Text, nullable=True)
     preferred_emirate = Column(String(50), nullable=True)
     setup_type = Column(String(20), nullable=True)  # mainland, free_zone, offshore

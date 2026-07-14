@@ -7,9 +7,15 @@ from uuid import UUID
 from datetime import datetime, date, time
 import logging
 
+import uuid as uuid_lib
+from datetime import timedelta
+
+from jose import jwt
+
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.notifications import send_email, send_sms
+from app.core.config import settings
 from app.models.user import User
 from app.models.customer import Customer
 from app.models.appointment import Appointment
@@ -35,13 +41,21 @@ async def _notify_appointment_booked(db: AsyncSession, appointment, customer_id:
     if not user:
         return
 
+    meeting_line = ""
+    meeting_html = ""
+    sms_extra = ""
+    if appointment.meeting_url:
+        meeting_line = f"\nMeeting link: {appointment.meeting_url}\n"
+        meeting_html = f'<p><strong>Meeting link:</strong> <a href="{appointment.meeting_url}">{appointment.meeting_url}</a></p>'
+        sms_extra = f" Join here: {appointment.meeting_url}"
+
     subject = "Appointment Confirmation - MENA MENTOR"
     body = (
         f"Dear {user.full_name},\n\n"
         f"Your appointment has been confirmed.\n"
         f"Date: {appointment.appointment_date}\n"
         f"Time: {appointment.start_time} - {appointment.end_time}\n"
-        f"Type: {appointment.type}\n\n"
+        f"Type: {appointment.type}{meeting_line}\n"
         f"Best regards,\nMENA MENTOR Team"
     )
     html = f"""
@@ -53,12 +67,14 @@ async def _notify_appointment_booked(db: AsyncSession, appointment, customer_id:
         <li><strong>Time:</strong> {appointment.start_time} - {appointment.end_time}</li>
         <li><strong>Type:</strong> {appointment.type}</li>
     </ul>
+    {meeting_html}
     <p>Best regards,<br>MENA MENTOR Team</p>
     """
 
     await send_email(user.email, subject, body, html)
     if user.phone:
-        await send_sms(user.phone, f"Your MENA MENTOR appointment is confirmed for {appointment.appointment_date} at {appointment.start_time}.")
+        msg = f"Your MENA MENTOR appointment is confirmed for {appointment.appointment_date} at {appointment.start_time}.{sms_extra}"
+        await send_sms(user.phone, msg)
 
 
 async def _notify_appointment_rescheduled(db: AsyncSession, appointment, new_date, new_start_time, new_end_time):
@@ -129,6 +145,7 @@ class AppointmentResponse(BaseModel):
     type: Optional[str]
     status: str
     notes: Optional[str] = None
+    meeting_url: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -153,6 +170,10 @@ class AppointmentResponse(BaseModel):
     @field_serializer("end_time")
     def serialize_end_time(self, v: time) -> str:
         return v.strftime("%H:%M")
+
+    @field_serializer("meeting_url")
+    def serialize_meeting_url(self, v: Optional[str]) -> Optional[str]:
+        return v
 
 
 class AppointmentCreate(BaseModel):
@@ -219,6 +240,7 @@ async def list_appointments(
             "type": apt.type,
             "status": apt.status,
             "notes": apt.notes,
+            "meeting_url": apt.meeting_url,
             "created_at": apt.created_at,
         })
 
@@ -289,6 +311,30 @@ async def create_appointment(
             )
         customer_id = customer.id
 
+    meeting_url = None
+    if data.type == "video":
+        room_id = uuid_lib.uuid4().hex[:12]
+        room_name = f"MenaMentor-{room_id}"
+        jitsi_payload = {
+            "context": {
+                "user": {
+                    "name": current_user.full_name,
+                    "email": current_user.email,
+                }
+            },
+            "aud": settings.JITSI_APP_ID,
+            "iss": settings.JITSI_APP_ID,
+            "sub": "meet.jitsi",
+            "room": room_name,
+            "exp": datetime.utcnow() + timedelta(hours=2),
+        }
+        jitsi_token = jwt.encode(
+            jitsi_payload,
+            settings.JITSI_APP_SECRET,
+            algorithm="HS256",
+        )
+        meeting_url = f"{settings.JITSI_URL}/{room_name}?jwt={jitsi_token}"
+
     appointment = Appointment(
         customer_id=customer_id,
         consultant_id=data.consultant_id,
@@ -298,6 +344,7 @@ async def create_appointment(
         end_time=data.end_time,
         type=data.type,
         notes=data.notes,
+        meeting_url=meeting_url,
         status="booked",
     )
     db.add(appointment)
@@ -306,6 +353,9 @@ async def create_appointment(
     consultant_result = await db.execute(select(User).where(User.id == data.consultant_id))
     consultant = consultant_result.scalar_one_or_none()
     consultant_name = consultant.full_name if consultant else None
+
+    # Send notification with meeting link if video
+    await _notify_appointment_booked(db, appointment, customer_id if customer_id else current_user.id)
 
     return {
         "id": appointment.id,
@@ -319,6 +369,7 @@ async def create_appointment(
         "type": appointment.type,
         "status": appointment.status,
         "notes": appointment.notes,
+        "meeting_url": meeting_url,
         "created_at": appointment.created_at,
     }
 

@@ -11,11 +11,12 @@ class Lead(Base):
     __tablename__ = "leads"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=True)
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=True, index=True)
     source = Column(String(50), nullable=False)  # wizard, referral, google_ads, walk_in, whatsapp, contact_form
     stage = Column(String(30), default="new_lead")
     score = Column(Integer, default=0)
-    assigned_consultant_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    assigned_consultant_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    assigned_team_id = Column(UUID(as_uuid=True), ForeignKey("teams.id"), nullable=True, index=True)
     tags = Column(ARRAY(Text), nullable=True)
     lost_reason = Column(Text, nullable=True)
     contact_name = Column(String(255), nullable=True)
@@ -36,6 +37,7 @@ class Lead(Base):
     # Relationships
     customer = relationship("Customer", foreign_keys=[customer_id])
     assigned_consultant = relationship("User", foreign_keys=[assigned_consultant_id])
+    assigned_team = relationship("Team", foreign_keys=[assigned_team_id])
     notes = relationship("LeadNote", back_populates="lead", cascade="all, delete-orphan")
 
 
@@ -43,8 +45,8 @@ class LeadNote(Base):
     __tablename__ = "lead_notes"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    lead_id = Column(UUID(as_uuid=True), ForeignKey("leads.id"), nullable=False)
-    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    lead_id = Column(UUID(as_uuid=True), ForeignKey("leads.id"), nullable=False, index=True)
+    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 

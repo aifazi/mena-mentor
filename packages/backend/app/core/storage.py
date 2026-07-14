@@ -1,30 +1,36 @@
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from fastapi import UploadFile
 from app.core.config import settings
 
+_s3_client = None
 
 def get_s3_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.S3_ENDPOINT,
-        aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-        region_name=settings.S3_REGION,
-        config=Config(s3={"addressing_style": "path"} if settings.S3_PATH_STYLE else {}),
-    )
+    global _s3_client
+    if _s3_client is None:
+        _s3_client = boto3.client(
+            "s3",
+            endpoint_url=settings.S3_ENDPOINT,
+            aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+            aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+            region_name=settings.S3_REGION,
+            config=Config(s3={"addressing_style": "path"} if settings.S3_PATH_STYLE else {}),
+        )
+    return _s3_client
 
 
-def ensure_bucket(client):
+def ensure_bucket():
+    client = get_s3_client()
     try:
         client.head_bucket(Bucket=settings.S3_BUCKET)
-    except client.exceptions.ClientError:
+    except ClientError:
         client.create_bucket(Bucket=settings.S3_BUCKET)
 
 
 async def upload_file(file: UploadFile, key: str) -> str:
     client = get_s3_client()
-    ensure_bucket(client)
+    ensure_bucket()
     content = await file.read()
     client.put_object(
         Bucket=settings.S3_BUCKET,

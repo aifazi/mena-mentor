@@ -8,18 +8,26 @@ export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
+function getCookie(name: string): string {
+  if (typeof document === 'undefined') return '';
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return match ? match[1] : '';
+}
+
+function getCsrfToken(): string {
+  return getCookie('csrf_token');
+}
+
+function getOrgSlug(): string | null {
+  return getCookie('org_slug') || null;
+}
+
 export const api = axios.create({
   baseURL: API_BASE,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
   timeout: 30000,
 });
-
-function getCsrfToken(): string {
-  if (typeof document === 'undefined') return '';
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
-  return match ? match[1] : '';
-}
 
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
@@ -29,6 +37,10 @@ api.interceptors.request.use((config) => {
     const csrf = getCsrfToken();
     if (csrf && !config.url?.includes('/auth/csrf')) {
       config.headers['X-CSRF-Token'] = csrf;
+    }
+    const orgSlug = getOrgSlug();
+    if (orgSlug) {
+      config.headers['X-Org-Slug'] = orgSlug;
     }
   }
   return config;

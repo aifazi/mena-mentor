@@ -1,9 +1,10 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n';
+import { useAuth } from '@/stores/auth-store';
 
 const container = {
   hidden: { opacity: 0 },
@@ -13,6 +14,14 @@ const container = {
 const item = {
   hidden: { opacity: 0, y: 14 },
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' as const } },
+};
+
+const FIELD_MAP: Record<string, string> = {
+  revenue: 'revenue_today',
+  leads: 'new_leads_today',
+  appointments: 'appointments_today',
+  tasks: 'open_tasks',
+  tickets: 'open_tickets',
 };
 
 const STAT_META = [
@@ -33,11 +42,19 @@ const STAT_META = [
     format: (v: number) => String(v),
   },
   {
+    key: 'tickets',
+    labelKey: 'openTickets',
+    icon: '🎫',
+    color: 'hsl(var(--primary))',
+    bg: 'hsl(var(--primary) / 0.1)',
+    format: (v: number) => String(v),
+  },
+  {
     key: 'appointments',
     labelKey: 'appointmentsToday',
     icon: '📅',
-    color: 'hsl(var(--primary))',
-    bg: 'hsl(var(--primary) / 0.1)',
+    color: 'hsl(var(--muted-foreground))',
+    bg: 'hsl(var(--muted-foreground) / 0.08)',
     format: (v: number) => String(v),
   },
   {
@@ -52,16 +69,25 @@ const STAT_META = [
 
 export default function AdminPortalDashboard() {
   const { t, locale } = useI18n();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const isSuperAdmin = user?.roles?.includes('super_admin');
   const td = t.adminPortal.dashboard;
   const STAT_CARDS = STAT_META.map((c) => ({ ...c, label: td[c.labelKey as keyof typeof td] }));
   const stageLabel = (s: string) =>
     (t.statuses.leadStages as Record<string, string>)[s] ?? s?.replace('_', ' ');
 
-  const { data: stats, isLoading } = useQuery({
+  const { data: rawStats, isLoading } = useQuery({
     queryKey: ['admin-stats'],
-    queryFn: () => api.get('/admin/dashboard/stats').then((r) => r.data),
+    queryFn: () => api.get('/admin/dashboard').then((r) => r.data),
     staleTime: 30000,
   });
+
+  const stats = rawStats
+    ? Object.fromEntries(
+        Object.entries(FIELD_MAP).map(([key, field]) => [key, (rawStats as Record<string, any>)[field] ?? 0])
+      )
+    : undefined;
 
   const { data: leads } = useQuery({
     queryKey: ['admin-leads'],
@@ -73,6 +99,23 @@ export default function AdminPortalDashboard() {
     queryKey: ['admin-appointments'],
     queryFn: () => api.get('/appointments/').then((r) => r.data),
     staleTime: 15000,
+  });
+
+  const { data: mockDataStatus, refetch: refetchMockStatus } = useQuery({
+    queryKey: ['mock-data-status'],
+    queryFn: () => api.get('/admin/mock-data').then((r) => r.data),
+    enabled: isSuperAdmin,
+    staleTime: 30000,
+  });
+
+  const seedMutation = useMutation({
+    mutationFn: () => api.post('/admin/mock-data/seed'),
+    onSuccess: () => { refetchMockStatus(); queryClient.invalidateQueries({ queryKey: ['admin-stats'] }); },
+  });
+
+  const clearMutation = useMutation({
+    mutationFn: () => api.post('/admin/mock-data/clear'),
+    onSuccess: () => { refetchMockStatus(); queryClient.invalidateQueries({ queryKey: ['admin-stats'] }); },
   });
 
   const today = new Date().toLocaleDateString(locale === 'ar' ? 'ar-AE' : 'en-US', {
@@ -97,7 +140,7 @@ export default function AdminPortalDashboard() {
       </motion.div>
 
       {/* Stat Cards */}
-      <motion.div variants={item} className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <motion.div variants={item} className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         {STAT_CARDS.map((card) => (
           <motion.div
             key={card.key}
@@ -231,6 +274,43 @@ export default function AdminPortalDashboard() {
           </div>
         </div>
       </motion.div>
+
+      {isSuperAdmin && (
+        <motion.div variants={item} className="mt-8">
+          <div className="portal-card p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-semibold tracking-tight">Mock Data</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {mockDataStatus?.has_mock_data
+                    ? 'Mock data is currently loaded in the system.'
+                    : 'No mock data loaded. Seed to populate demo entities.'}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => {
+                    seedMutation.mutate();
+                  }}
+                  disabled={seedMutation.isPending || mockDataStatus?.has_mock_data}
+                  className="btn-primary text-sm px-5 py-2 disabled:opacity-40"
+                >
+                  {seedMutation.isPending ? 'Seeding...' : 'Enable'}
+                </button>
+                <button
+                  onClick={() => {
+                    clearMutation.mutate();
+                  }}
+                  disabled={clearMutation.isPending || !mockDataStatus?.has_mock_data}
+                  className="btn-secondary text-sm px-5 py-2 disabled:opacity-40"
+                >
+                  {clearMutation.isPending ? 'Clearing...' : 'Disable'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
     </motion.div>
   );
 }

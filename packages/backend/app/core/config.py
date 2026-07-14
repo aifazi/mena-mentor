@@ -7,7 +7,8 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "MENA MENTOR"
     ENVIRONMENT: str = "development"
-    DEBUG: bool = True
+    DEBUG: bool = False
+    DB_ECHO: bool = False
     
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:3001", "http://localhost:8000"]
@@ -52,12 +53,25 @@ class Settings(BaseSettings):
     
     # Cookies
     COOKIE_DOMAIN: str = ""
-    COOKIE_SECURE: bool = False
+    COOKIE_SECURE: bool = False  # set to True in production via .env
     COOKIE_SAMESITE: str = "lax"
     ACCESS_TOKEN_COOKIE_NAME: str = "access_token"
     REFRESH_TOKEN_COOKIE_NAME: str = "refresh_token"
     CSRF_COOKIE_NAME: str = "csrf_token"
     
+    # Jitsi Meeting
+    JITSI_APP_SECRET: str = "your-secret-key-min-32-characters-long"
+    JITSI_URL: str = "https://localhost:8443"
+    JITSI_APP_ID: str = "mena_mentor"
+
+    # Cloudflare / DNS
+    CLOUDFLARE_API_TOKEN: str = ""
+    CLOUDFLARE_ZONE_ID: str = ""
+    ROOT_DOMAIN: str = "saas.aifazi.net"
+
+    # Frontend
+    FRONTEND_URL: str = "http://localhost:3001"
+
     # Sentry
     SENTRY_DSN: str = ""
     

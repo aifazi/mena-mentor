@@ -1,20 +1,23 @@
 FROM node:20-alpine
 
+RUN addgroup -S app && adduser -S app -G app
+
 WORKDIR /app
 
-# Copy root package files for monorepo
 COPY package.json package-lock.json* turbo.json ./
 COPY apps/web/package.json apps/web/package.json
-
-# Install dependencies
 RUN npm install
 
-# Copy application code
 COPY apps/web/ apps/web/
 
-# Expose port
+RUN chown -R app:app /app
+
+USER app
+
 EXPOSE 3000
 
-# Run the application
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1
+
 WORKDIR /app/apps/web
 CMD ["npm", "run", "dev"]

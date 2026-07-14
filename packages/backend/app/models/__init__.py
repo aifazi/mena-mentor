@@ -1,5 +1,8 @@
 from app.models.user import User
+from app.models.role import Role, user_roles
 from app.models.customer import Customer, BusinessProfile
+from app.models.employee import Department, Designation, Employee
+from app.models.team import Team, team_members
 from app.models.lead import Lead, LeadNote
 from app.models.application import Application, ApplicationStage
 from app.models.document import Document, DocumentVersion
@@ -11,12 +14,25 @@ from app.models.service import Service, FreeZone
 from app.models.notification import Notification, NotificationTemplate
 from app.models.audit import AuditLog
 from app.models.email_log import EmailLog
+from app.models.ticket import Ticket, TicketMessage
+from app.models.journey import CustomerMilestone, MILESTONES, compute_progress
 from app.models.newsletter import NewsletterSubscriber
+from app.models.organization import Organization, Module, OrganizationModule
+from app.models.leave import LeaveType, LeaveRequest
+from app.models.request import RequestType, CompanyRequest
+from app.models.form import FormDefinition, FormSubmission
 
 __all__ = [
     "User",
+    "Role",
+    "user_roles",
     "Customer",
     "BusinessProfile",
+    "Department",
+    "Designation",
+    "Employee",
+    "Team",
+    "team_members",
     "Lead",
     "LeadNote",
     "Application",
@@ -39,4 +55,18 @@ __all__ = [
     "AuditLog",
     "EmailLog",
     "NewsletterSubscriber",
+    "Ticket",
+    "TicketMessage",
+    "CustomerMilestone",
+    "MILESTONES",
+    "compute_progress",
+    "Organization",
+    "Module",
+    "OrganizationModule",
+    "LeaveType",
+    "LeaveRequest",
+    "RequestType",
+    "CompanyRequest",
+    "FormDefinition",
+    "FormSubmission",
 ]

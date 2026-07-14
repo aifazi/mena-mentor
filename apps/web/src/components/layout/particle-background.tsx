@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useCallback } from 'react';
 
+function isMobile() {
+  return window.matchMedia('(max-width: 768px)').matches
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 interface Node {
   x: number;
   y: number;
@@ -92,6 +97,8 @@ export function ParticleBackground() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    if (isMobile()) return;
 
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;

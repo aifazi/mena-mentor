@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from pydantic import BaseModel, field_serializer
 from typing import Optional, List
 from uuid import UUID
@@ -108,6 +108,7 @@ VALID_STAGES = [
 async def list_leads(
     stage: Optional[str] = None,
     assigned_to: Optional[UUID] = None,
+    assigned_team_id: Optional[UUID] = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
@@ -119,6 +120,8 @@ async def list_leads(
         query = query.where(Lead.stage == stage)
     if assigned_to:
         query = query.where(Lead.assigned_consultant_id == assigned_to)
+    if assigned_team_id:
+        query = query.where(Lead.assigned_team_id == assigned_team_id)
 
     if current_user.role == "consultant":
         query = query.where(Lead.assigned_consultant_id == current_user.id)
@@ -138,16 +141,23 @@ async def get_pipeline(
         "proposal_sent", "negotiation", "won", "lost",
     ]
 
+    result = await db.execute(
+        select(Lead.stage, func.count(Lead.id), func.array_agg(Lead.id))
+        .group_by(Lead.stage)
+    )
+    stage_data = {row[0]: {"count": row[1], "lead_ids": row[2] or []} for row in result.all()}
+
     pipeline = {}
     for stage_name in stages:
-        result = await db.execute(
-            select(Lead).where(Lead.stage == stage_name)
-        )
-        leads = result.scalars().all()
-        pipeline[stage_name] = {
-            "count": len(leads),
-            "leads": [{"id": str(l.id), "source": l.source, "score": l.score} for l in leads],
-        }
+        data = stage_data.get(stage_name, {"count": 0, "lead_ids": []})
+        leads_out = []
+        if data["lead_ids"]:
+            leads_result = await db.execute(
+                select(Lead).where(Lead.id.in_(data["lead_ids"]))
+            )
+            for l in leads_result.scalars().all():
+                leads_out.append({"id": str(l.id), "source": l.source, "score": l.score})
+        pipeline[stage_name] = {"count": data["count"], "leads": leads_out}
 
     return pipeline
 

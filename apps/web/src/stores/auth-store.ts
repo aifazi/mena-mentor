@@ -1,13 +1,19 @@
 import { create } from 'zustand';
 import { api, setAuthToken } from '@/lib/api';
 import { setSessionRole as saveSessionRole } from '@/lib/session';
+import { primaryRole } from '@/lib/roles';
 
 interface User {
   id: string;
   email: string;
   full_name: string;
   phone?: string;
+  avatar_url?: string;
   role: string;
+  roles?: string[];
+  permissions?: string[];
+  organization_id?: string;
+  organization_slug?: string;
 }
 
 interface AuthState {
@@ -16,7 +22,7 @@ interface AuthState {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
-  register: (data: { email: string; password: string; full_name: string; phone?: string }) => Promise<void>;
+  register: (data: { email: string; password: string; full_name: string; phone?: string; organization_name?: string }) => Promise<void>;
   logout: () => Promise<void>;
   fetchMe: () => Promise<void>;
 }
@@ -42,7 +48,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const { data } = await api.post('/auth/login', { email, password, remember_me: rememberMe });
     const token = data.access_token;
     saveToken(token);
-    saveSessionRole(data.role);
+    saveSessionRole(primaryRole(data.roles, data.role));
     setAuthToken(token);
     set({ user: data, token, isAuthenticated: true, isLoading: false });
   },
@@ -51,7 +57,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const { data } = await api.post('/auth/register', payload);
     const token = data.access_token;
     saveToken(token);
-    saveSessionRole(data.role);
+    saveSessionRole(primaryRole(data.roles, data.role));
     setAuthToken(token);
     set({ user: data, token, isAuthenticated: true, isLoading: false });
   },
@@ -78,7 +84,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     setAuthToken(token);
     try {
       const { data } = await api.get('/auth/me');
-      saveSessionRole(data.role);
+      saveSessionRole(primaryRole(data.roles, data.role));
       set({ user: data, isAuthenticated: true, isLoading: false });
     } catch {
       saveToken(null);

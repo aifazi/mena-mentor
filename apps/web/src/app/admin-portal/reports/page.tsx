@@ -122,13 +122,13 @@ export default function AdminReportsPage() {
                   <CardContent>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                       {Object.entries(leadReport.by_source).map(
-                        ([source, count]: [string, any]) => (
+                        ([source, data]: [string, any]) => (
                           <div
                             key={source}
                             className="p-4 rounded-xl border border-border bg-card text-center"
                           >
                             <div className="text-sm font-semibold capitalize">{source}</div>
-                            <div className="text-2xl font-bold text-primary">{count}</div>
+                            <div className="text-2xl font-bold text-primary">{data.count}</div>
                           </div>
                         )
                       )}

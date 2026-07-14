@@ -7,6 +7,7 @@ import { useAuth } from '@/stores/auth-store';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { api, setAuthToken } from '@/lib/api';
 import { setSessionRole } from '@/lib/session';
+import { primaryRole } from '@/lib/roles';
 import { useI18n } from '@/i18n';
 
 const PORTAL_ROUTES: Record<string, string> = {
@@ -56,7 +57,7 @@ function LoginForm() {
       }
       setAuthToken(data.access_token);
       localStorage.setItem('auth_token', data.access_token);
-      const role = data.role?.toLowerCase() ?? 'user';
+      const role = primaryRole(data.roles, data.role);
       setSessionRole(role);
       useAuth.setState({
         user: data,
@@ -67,9 +68,16 @@ function LoginForm() {
       router.push(destinationFor(role));
     } catch (err: any) {
       const msg = err.response?.data?.detail;
+      console.error('[login] error:', err, 'response:', err.response, 'message:', err.message, 'code:', err.code);
       if (msg) setError(msg);
       else if (err.response?.status === 429)
         setError('Too many attempts. Please wait a minute and try again.');
+      else if (err.code === 'ERR_NETWORK')
+        setError('Unable to reach the server. Please ensure the backend is running on port 8001.');
+      else if (err.code === 'ECONNABORTED')
+        setError('Request timed out. Please try again.');
+      else if (err.response?.status)
+        setError(`Server error (${err.response.status}). Please try again.`);
       else setError('Connection error. Please check your internet and try again.');
     } finally {
       setLoading(false);
@@ -87,7 +95,7 @@ function LoginForm() {
       });
       setAuthToken(data.access_token);
       localStorage.setItem('auth_token', data.access_token);
-      const role = data.role?.toLowerCase() ?? 'user';
+      const role = primaryRole(data.roles, data.role);
       setSessionRole(role);
       useAuth.setState({
         user: data,

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request, UploadFile, File
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta
@@ -20,9 +21,20 @@ from app.core.security import (
     set_auth_cookies,
     clear_auth_cookies,
     set_csrf_cookie,
+    user_token_data,
+    require_role,
 )
 from app.models.user import User, RefreshToken
+from app.models.role import Role, user_roles
+from app.models.ticket import Ticket, TicketMessage
+from app.models.application import Application
+from app.models.customer import Customer
+from app.models.lead import Lead
+from app.models.task import Task
 from app.core.csrf import generate_csrf_token
+from app.core.storage import upload_file, delete_file, get_s3_client, ensure_bucket
+from app.core.config import settings
+from sqlalchemy import select, func, or_
 
 router = APIRouter()
 
@@ -48,6 +60,7 @@ class SendVerifyEmailResponse(BaseModel):
 
 class VerifyEmailRequest(BaseModel):
     token: str
+    email: str
 
 
 class SessionOut(BaseModel):
@@ -59,6 +72,126 @@ class SessionOut(BaseModel):
 class MFAChallengeRequest(BaseModel):
     mfa_token: str
     code: str
+
+
+# ── Profile ──────────────────────────────────────
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = None
+    username: Optional[str] = None
+    phone: Optional[str] = None
+
+
+async def _check_unique(db: AsyncSession, field: str, value: str, exclude_id: str) -> None:
+    column = getattr(User, field, None)
+    if not column:
+        return
+    result = await db.execute(select(User).where(column == value, User.id != exclude_id))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"A user with this {field} already exists.",
+        )
+
+
+@router.get("/profile")
+async def get_profile(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get current user profile with ticket/application stats."""
+    # Ticket stats
+    customer_result = await db.execute(
+        select(Customer).where(Customer.user_id == current_user.id)
+    )
+    customer = customer_result.scalar_one_or_none()
+    ticket_stats = {"total": 0, "open": 0, "in_progress": 0, "resolved": 0, "closed": 0}
+    recent_tickets = []
+    if customer:
+        tkt_result = await db.execute(
+            select(Ticket).where(Ticket.customer_id == customer.id).order_by(Ticket.created_at.desc()).limit(5)
+        )
+        tickets = tkt_result.scalars().all()
+        ticket_stats["total"] = len(tickets)
+        for t in tickets:
+            ticket_stats[t.status] = ticket_stats.get(t.status, 0) + 1
+            recent_tickets.append({
+                "id": str(t.id),
+                "ticket_number": t.ticket_number,
+                "subject": t.subject,
+                "status": t.status,
+                "priority": t.priority,
+                "category": t.category,
+                "created_at": t.created_at,
+            })
+
+    # Application stats
+    app_stats = {"total": 0, "stages": {}}
+    if customer:
+        app_result = await db.execute(
+            select(Application).where(Application.customer_id == customer.id)
+        )
+        apps = app_result.scalars().all()
+        app_stats["total"] = len(apps)
+        for a in apps:
+            app_stats["stages"][a.current_stage] = app_stats["stages"].get(a.current_stage, 0) + 1
+
+    # Lead stats
+    lead_stats = {"total": 0, "stages": {}}
+    if customer:
+        lead_result = await db.execute(
+            select(Lead).where(Lead.customer_id == customer.id)
+        )
+        leads = lead_result.scalars().all()
+        lead_stats["total"] = len(leads)
+        for l in leads:
+            lead_stats["stages"][l.stage] = lead_stats["stages"].get(l.stage, 0) + 1
+
+    def _val(v):
+        return v.isoformat() if isinstance(v, datetime) else v
+    profile = {k: _val(getattr(current_user, k)) for k in ("id", "email", "full_name", "username", "phone", "avatar_url", "role", "status", "last_login", "created_at")}
+    profile.update({
+        "roles": current_user.role_names,
+        "permissions": current_user.permissions,
+        "mfa_enabled": current_user.mfa_enabled,
+        "ticket_stats": ticket_stats,
+        "recent_tickets": recent_tickets,
+        "application_stats": app_stats,
+        "lead_stats": lead_stats,
+    })
+    return profile
+
+
+@router.put("/profile")
+async def update_profile(
+    data: ProfileUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update current user profile (username, full_name, phone)."""
+    updates = {}
+    if data.full_name is not None:
+        updates["full_name"] = data.full_name.strip()
+    if data.username is not None:
+        val = data.username.strip().lower()
+        if not val:
+            raise HTTPException(status_code=400, detail="Username cannot be empty.")
+        await _check_unique(db, "username", val, str(current_user.id))
+        updates["username"] = val
+    if data.phone is not None:
+        val = data.phone.strip()
+        if val:
+            await _check_unique(db, "phone", val, str(current_user.id))
+        updates["phone"] = val if val else None
+
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update.")
+
+    for key, val in updates.items():
+        setattr(current_user, key, val)
+    await db.commit()
+    await db.refresh(current_user)
+    return {k: getattr(current_user, k) for k in ("id", "email", "full_name", "username", "phone", "avatar_url", "role", "status")}
 
 
 # ── MFA ──────────────────────────────────────────
@@ -143,7 +276,9 @@ async def mfa_challenge(
             detail="Invalid MFA token.",
         )
     user_id = payload.get("sub")
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(
+        select(User).options(selectinload(User.roles)).where(User.id == user_id)
+    )
     user = result.scalar_one_or_none()
     if not user or not user.mfa_enabled or not user.mfa_secret:
         raise HTTPException(
@@ -157,7 +292,7 @@ async def mfa_challenge(
             detail="Invalid authentication code.",
         )
     user.last_login = datetime.utcnow()
-    access_token = create_access_token(data={"sub": str(user.id), "role": user.role})
+    access_token = create_access_token(data=user_token_data(user))
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
     csrf_token_val = generate_csrf_token()
     resp = JSONResponse(content={
@@ -165,7 +300,9 @@ async def mfa_challenge(
         "email": user.email,
         "full_name": user.full_name,
         "phone": user.phone,
-        "role": user.role,
+        "role": user.primary_role,
+        "roles": user.role_names,
+        "permissions": user.permissions,
         "mfa_enabled": user.mfa_enabled,
         "access_token": access_token,
     })
@@ -206,6 +343,33 @@ async def confirm_email(
         )
     current_user.email_verified = True
     current_user.email_verification_token = None
+    return {"message": "Email verified successfully."}
+
+
+@router.post("/email/verify/public")
+async def confirm_email_public(
+    data: VerifyEmailRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify an email via a token from a notification link (no login required)."""
+    result = await db.execute(
+        select(User).where(User.email == data.email)
+    )
+    user = result.scalar_one_or_none()
+    if not user or not user.email_verification_token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token.",
+        )
+    if not verify_password(data.token, user.email_verification_token):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token.",
+        )
+    if user.email_verified:
+        return {"message": "Email already verified."}
+    user.email_verified = True
+    user.email_verification_token = None
     return {"message": "Email verified successfully."}
 
 
@@ -265,3 +429,49 @@ async def revoke_all_sessions(
     for s in result.scalars().all():
         await db.delete(s)
     return {"message": "All sessions revoked."}
+
+
+@router.post("/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if file.content_type not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+        raise HTTPException(status_code=400, detail="Only JPEG, PNG, WebP, and GIF images are allowed.")
+    content = await file.read()
+    if len(content) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large. Maximum size is 2MB.")
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else "jpg"
+    key = f"avatars/{current_user.id}/{secrets.token_hex(8)}.{ext}"
+    client = get_s3_client()
+    ensure_bucket()
+    client.put_object(
+        Bucket=settings.S3_BUCKET, Key=key, Body=content, ContentType=file.content_type,
+    )
+    url = f"{settings.S3_ENDPOINT}/{settings.S3_BUCKET}/{key}"
+    if current_user.avatar_url:
+        old_key = current_user.avatar_url.split("/amazonaws.com/")[-1] if "amazonaws.com" in (current_user.avatar_url or "") else None
+        if old_key:
+            try:
+                delete_file(old_key)
+            except Exception:
+                pass
+    current_user.avatar_url = url
+    return {"avatar_url": url}
+
+
+@router.delete("/avatar")
+async def delete_avatar(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if current_user.avatar_url:
+        old_key = current_user.avatar_url.split("/amazonaws.com/")[-1] if "amazonaws.com" in (current_user.avatar_url or "") else None
+        if old_key:
+            try:
+                delete_file(old_key)
+            except Exception:
+                pass
+        current_user.avatar_url = None
+    return {"avatar_url": None}

@@ -3,15 +3,7 @@
 import { useAuth } from '@/stores/auth-store';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-
-const PORTAL_ROUTES: Record<string, string> = {
-  admin: '/admin-portal',
-  super_admin: '/admin-portal',
-  consultant: '/portal',
-  senior_consultant: '/portal',
-  customer: '/portal',
-  user: '/user',
-};
+import { primaryRole, PORTAL_ROUTES } from '@/lib/roles';
 
 export default function DashboardPage() {
   const { user, isLoading } = useAuth();
@@ -19,7 +11,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      const role = user.role?.toLowerCase() ?? 'user';
+      const role = primaryRole(user.roles, user.role);
       const target = PORTAL_ROUTES[role] || '/user';
       router.replace(target);
     }

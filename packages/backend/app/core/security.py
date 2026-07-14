@@ -18,7 +18,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=14)).decode("utf-8")
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("utf-8")
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -101,7 +101,7 @@ def set_csrf_cookie(response: Response, csrf_token: str) -> None:
         httponly=False,
         secure=settings.COOKIE_SECURE,
         samesite="strict",
-        max_age=86400,
+        max_age=604800,  # 7 days
         path="/",
     )
 
@@ -113,6 +113,7 @@ async def get_current_user(
 ):
     from app.models.user import User
     from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
     
     token = None
     
@@ -143,7 +144,9 @@ async def get_current_user(
             detail="Could not validate credentials",
         )
     
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(
+        select(User).options(selectinload(User.roles)).where(User.id == user_id)
+    )
     user = result.scalar_one_or_none()
     
     if user is None:
@@ -161,12 +164,34 @@ async def get_current_user(
     return user
 
 
+def user_token_data(user) -> dict:
+    """Claims to embed in an access token for a user."""
+    return {
+        "sub": str(user.id),
+        "role": user.primary_role,
+        "roles": user.role_names,
+        "permissions": user.permissions,
+    }
+
+
 def require_role(*roles):
     async def role_checker(current_user=Depends(get_current_user)):
-        if current_user.role not in roles:
+        if not any(r in roles for r in current_user.role_names):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions",
             )
         return current_user
     return role_checker
+
+
+def require_permission(*perms):
+    async def permission_checker(current_user=Depends(get_current_user)):
+        user_perms = set(current_user.permissions)
+        if not any(p in user_perms for p in perms):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+        return current_user
+    return permission_checker

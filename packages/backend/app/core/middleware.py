@@ -1,36 +1,60 @@
-from fastapi import Request, Response
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse
+import secrets
 import time
+from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.responses import JSONResponse
 
 from app.core.csrf import CSRF_HEADER_NAME
 from app.core.config import settings
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        response = await call_next(request)
-        
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        response.headers["Content-Security-Policy"] = "default-src 'self'"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        
-        return response
+class SecurityHeadersMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.append((b"x-content-type-options", b"nosniff"))
+                headers.append((b"x-frame-options", b"DENY"))
+                headers.append((b"x-xss-protection", b"1; mode=block"))
+                headers.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+                headers.append((b"content-security-policy", b"default-src 'self'"))
+                headers.append((b"referrer-policy", b"strict-origin-when-cross-origin"))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
 
 
-class TimingMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+class TimingMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         start_time = time.time()
-        response = await call_next(request)
-        process_time = time.time() - start_time
-        response.headers["X-Process-Time"] = str(process_time)
-        return response
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.append(
+                    (b"x-process-time", str(time.time() - start_time).encode())
+                )
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
 
 
-class CSRFMiddleware(BaseHTTPMiddleware):
+class CSRFMiddleware:
     EXCLUDED_PREFIXES = {
         "/api/v1/auth/login",
         "/api/v1/auth/register",
@@ -44,34 +68,65 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         "/health",
     }
 
-    async def dispatch(self, request: Request, call_next):
-        if request.method in ("GET", "HEAD", "OPTIONS", "TRACE"):
-            return await call_next(request)
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
 
-        if request.headers.get("authorization", "").startswith("Bearer "):
-            return await call_next(request)
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
 
-        path = request.url.path.rstrip("/")
+        method = scope.get("method", "GET")
+        if method in ("GET", "HEAD", "OPTIONS", "TRACE"):
+            await self.app(scope, receive, send)
+            return
+
+        headers_dict = {
+            name.lower(): value
+            for name, value in scope.get("headers", [])
+        }
+
+        auth = headers_dict.get(b"authorization", b"").decode()
+        if auth.startswith("Bearer "):
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "").rstrip("/")
         for prefix in self.EXCLUDED_PREFIXES:
             if prefix.endswith("/") and path.startswith(prefix.rstrip("/")):
-                return await call_next(request)
+                await self.app(scope, receive, send)
+                return
             if path == prefix:
-                return await call_next(request)
+                await self.app(scope, receive, send)
+                return
 
-        cookie_token = request.cookies.get(settings.CSRF_COOKIE_NAME)
-        header_token = request.headers.get(CSRF_HEADER_NAME)
+        cookie_header = headers_dict.get(b"cookie", b"").decode()
+        cookies = {}
+        for item in cookie_header.split(";"):
+            item = item.strip()
+            if "=" in item:
+                key, value = item.split("=", 1)
+                cookies[key.strip()] = value.strip()
+
+        cookie_token = cookies.get(settings.CSRF_COOKIE_NAME)
+        header_token = headers_dict.get(
+            CSRF_HEADER_NAME.encode().lower(), b""
+        ).decode()
 
         if not cookie_token or not header_token:
-            return JSONResponse(
+            response = JSONResponse(
                 status_code=403,
                 content={"detail": "CSRF token missing"},
             )
+            await response(scope, receive, send)
+            return
 
-        import secrets
         if not secrets.compare_digest(cookie_token, header_token):
-            return JSONResponse(
+            response = JSONResponse(
                 status_code=403,
                 content={"detail": "CSRF token mismatch"},
             )
+            await response(scope, receive, send)
+            return
 
-        return await call_next(request)
+        await self.app(scope, receive, send)

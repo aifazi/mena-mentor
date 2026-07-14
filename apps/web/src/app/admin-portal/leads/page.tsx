@@ -29,8 +29,8 @@ interface Lead {
   contact_phone?: string;
   business_activity?: string;
   stage: string;
-  assigned_to?: string;
-  assigned_to_name?: string;
+  assigned_consultant_id?: string;
+  assigned_consultant_name?: string;
   created_at: string;
 }
 
@@ -38,6 +38,11 @@ interface Consultant {
   id: string;
   full_name: string;
   email: string;
+}
+
+interface Team {
+  id: string;
+  name: string;
 }
 
 const stageColors: Record<string, string> = {
@@ -63,24 +68,48 @@ export default function AdminLeadsPage() {
   ];
   const queryClient = useQueryClient();
   const [stageFilter, setStageFilter] = useState('all');
+  const [teamFilter, setTeamFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [assignModalLead, setAssignModalLead] = useState<Lead | null>(null);
   const [selectedConsultant, setSelectedConsultant] = useState('');
 
   const { data: leadsData, isLoading: leadsLoading } = useQuery({
-    queryKey: ['admin', 'leads', stageFilter],
-    queryFn: () =>
-      api.get('/leads/', { params: stageFilter !== 'all' ? { stage: stageFilter } : {} }),
+    queryKey: ['admin', 'leads', stageFilter, teamFilter],
+    queryFn: () => {
+      const params: Record<string, string> = {};
+      if (stageFilter !== 'all') params.stage = stageFilter;
+      if (teamFilter !== 'all') params.assigned_team_id = teamFilter;
+      return api.get('/leads/', { params });
+    },
   });
 
   const { data: consultantsData } = useQuery({
     queryKey: ['admin', 'consultants'],
-    queryFn: () => api.get('/admin/users', { params: { role: 'consultant' } }),
+    queryFn: async () => {
+      const [consultants, seniors] = await Promise.all([
+        api.get('/admin/users', { params: { role: 'consultant' } }),
+        api.get('/admin/users', { params: { role: 'senior_consultant' } }),
+      ]);
+      return {
+        data: {
+          users: [
+            ...(consultants.data?.users ?? []),
+            ...(seniors.data?.users ?? []),
+          ],
+        },
+      };
+    },
+  });
+
+  const { data: teamsData } = useQuery({
+    queryKey: ['admin', 'teams'],
+    queryFn: () => api.get('/admin/teams').then((r) => r.data),
+    staleTime: 30000,
   });
 
   const assignMutation = useMutation({
     mutationFn: ({ leadId, userId }: { leadId: string; userId: string }) =>
-      api.put(`/leads/${leadId}/assign`, { assigned_to: userId }),
+      api.put(`/leads/${leadId}/assign`, { consultant_id: userId }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] });
       setAssignModalLead(null);
@@ -90,6 +119,10 @@ export default function AdminLeadsPage() {
 
   const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? [];
   const consultants: Consultant[] = consultantsData?.data?.users ?? consultantsData?.data ?? [];
+  const teamsArr: Team[] = teamsData?.teams ?? teamsData ?? [];
+  const consultantNameById: Record<string, string> = Object.fromEntries(
+    consultants.map((c) => [c.id, c.full_name])
+  );
 
   const filteredLeads = leads.filter(
     (l) =>
@@ -123,6 +156,19 @@ export default function AdminLeadsPage() {
               {stageOptions.map((opt) => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={teamFilter} onValueChange={setTeamFilter}>
+            <SelectTrigger className="w-full sm:w-48">
+              <SelectValue placeholder="All Teams" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Teams</SelectItem>
+              {teamsArr.map((team) => (
+                <SelectItem key={team.id} value={team.id}>
+                  {team.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -198,7 +244,10 @@ export default function AdminLeadsPage() {
                       </Badge>
                     </td>
                     <td className="py-3 text-muted-foreground">
-                      {lead.assigned_to_name ?? tl.unassigned}
+                      {lead.assigned_consultant_id
+                        ? consultantNameById[lead.assigned_consultant_id] ??
+                          lead.assigned_consultant_id
+                        : tl.unassigned}
                     </td>
                     <td className="py-3 text-muted-foreground">
                       {new Date(lead.created_at).toLocaleDateString(
@@ -207,7 +256,7 @@ export default function AdminLeadsPage() {
                     </td>
                     <td className="py-3">
                       <div className="flex items-center gap-2">
-                        {!lead.assigned_to && (
+                        {!lead.assigned_consultant_id && (
                           <button
                             onClick={() => setAssignModalLead(lead)}
                             className="corner-cut inline-flex items-center justify-center bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
@@ -261,7 +310,7 @@ export default function AdminLeadsPage() {
               <SelectTrigger>
                 <SelectValue placeholder={tl.selectConsultant} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent portal={false}>
                 {consultants.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.full_name}

@@ -11,6 +11,14 @@ from app.models.email_log import EmailLog
 
 logger = logging.getLogger(__name__)
 
+_httpx_client: Optional[httpx.AsyncClient] = None
+
+def _get_http() -> httpx.AsyncClient:
+    global _httpx_client
+    if _httpx_client is None or _httpx_client.is_closed:
+        _httpx_client = httpx.AsyncClient(timeout=10)
+    return _httpx_client
+
 
 async def send_email(
     to: str,
@@ -79,23 +87,22 @@ async def send_sms(to: str, message: str) -> bool:
         return False
 
     try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                "https://textbelt.com/text",
-                data={
-                    "phone": to,
-                    "message": message,
-                    "key": settings.TEXTBELT_API_KEY,
-                },
-                timeout=10,
-            )
-            result = resp.json()
-            if result.get("success"):
-                logger.info("SMS sent to %s", to)
-                return True
-            else:
-                logger.error("Textbelt error: %s", result.get("error"))
-                return False
+        client = _get_http()
+        resp = await client.post(
+            "https://textbelt.com/text",
+            data={
+                "phone": to,
+                "message": message,
+                "key": settings.TEXTBELT_API_KEY,
+            },
+        )
+        result = resp.json()
+        if result.get("success"):
+            logger.info("SMS sent to %s", to)
+            return True
+        else:
+            logger.error("Textbelt error: %s", result.get("error"))
+            return False
     except Exception as e:
         logger.error("Failed to send SMS to %s: %s", to, e)
         return False
