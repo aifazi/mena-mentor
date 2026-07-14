@@ -302,7 +302,7 @@ export default function AdminRolesPage() {
               disabled={!form.name || !form.display_name || saveMutation.isPending}
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {saveMutation.isPending ? '...' : (tr.save ?? 'Save')}
+              {saveMutation.isPending ? '...' : (t.common.save ?? 'Save')}
             </button>
           </DialogFooter>
         </DialogContent>
