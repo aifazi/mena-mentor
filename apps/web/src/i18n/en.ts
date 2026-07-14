@@ -343,6 +343,7 @@ export const en = {
       fullName: 'Full Name',
       email: 'Email',
       phone: 'Phone (optional)',
+      organizationName: 'Organization Name',
       password: 'Password',
       confirmPassword: 'Confirm Password',
       passwordsNoMatch: 'Passwords do not match',

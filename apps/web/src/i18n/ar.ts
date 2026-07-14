@@ -313,6 +313,7 @@ export const ar: typeof en = {
       fullName: 'الاسم الكامل',
       email: 'البريد الإلكتروني',
       phone: 'الهاتف (اختياري)',
+      organizationName: 'اسم المؤسسة',
       password: 'كلمة المرور',
       confirmPassword: 'تأكيد كلمة المرور',
       passwordsNoMatch: 'كلمتا المرور غير متطابقتين',
