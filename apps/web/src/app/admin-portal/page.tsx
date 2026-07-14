@@ -85,7 +85,10 @@ export default function AdminPortalDashboard() {
 
   const stats = rawStats
     ? Object.fromEntries(
-        Object.entries(FIELD_MAP).map(([key, field]) => [key, (rawStats as Record<string, any>)[field] ?? 0])
+        Object.entries(FIELD_MAP).map(([key, field]) => [
+          key,
+          (rawStats as Record<string, any>)[field] ?? 0,
+        ])
       )
     : undefined;
 
@@ -110,12 +113,18 @@ export default function AdminPortalDashboard() {
 
   const seedMutation = useMutation({
     mutationFn: () => api.post('/admin/mock-data/seed'),
-    onSuccess: () => { refetchMockStatus(); queryClient.invalidateQueries({ queryKey: ['admin-stats'] }); },
+    onSuccess: () => {
+      refetchMockStatus();
+      queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
   });
 
   const clearMutation = useMutation({
     mutationFn: () => api.post('/admin/mock-data/clear'),
-    onSuccess: () => { refetchMockStatus(); queryClient.invalidateQueries({ queryKey: ['admin-stats'] }); },
+    onSuccess: () => {
+      refetchMockStatus();
+      queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
   });
 
   const today = new Date().toLocaleDateString(locale === 'ar' ? 'ar-AE' : 'en-US', {

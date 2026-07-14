@@ -144,10 +144,7 @@ export default function AdminRolesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((r) => (
-            <div
-              key={r.id}
-              className="rounded-xl border border-border bg-card p-5 flex flex-col"
-            >
+            <div key={r.id} className="rounded-xl border border-border bg-card p-5 flex flex-col">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-semibold text-foreground">{r.display_name}</div>
@@ -155,9 +152,7 @@ export default function AdminRolesPage() {
                 </div>
                 <span
                   className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                    r.is_system
-                      ? 'bg-purple-100 text-purple-800'
-                      : 'bg-gray-100 text-gray-800'
+                    r.is_system ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'
                   }`}
                 >
                   {r.is_system ? tr.system : tr.custom}
@@ -307,7 +302,7 @@ export default function AdminRolesPage() {
               disabled={!form.name || !form.display_name || saveMutation.isPending}
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
-              {saveMutation.isPending ? '...' : tr.save ?? 'Save'}
+              {saveMutation.isPending ? '...' : (tr.save ?? 'Save')}
             </button>
           </DialogFooter>
         </DialogContent>

@@ -518,7 +518,8 @@ export const en = {
       descriptionPlaceholder: 'What can this role do?',
       selectPermissions: 'Select permissions for this role',
       delete: 'Delete',
-      deleteConfirm: 'Delete this role? Users with only this role will lose access until reassigned.',
+      deleteConfirm:
+        'Delete this role? Users with only this role will lose access until reassigned.',
       systemProtected: 'System roles cannot be deleted.',
       noRoles: 'No roles found.',
       permissionGroup: 'Area',

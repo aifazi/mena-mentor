@@ -488,7 +488,8 @@ export const ar: typeof en = {
       descriptionPlaceholder: 'ماذا يمكن لهذا الدور فعله؟',
       selectPermissions: 'اختر الصلاحيات لهذا الدور',
       delete: 'حذف',
-      deleteConfirm: 'حذف هذا الدور؟ سيتم حرمان المستخدمين الذين لديهم هذا الدور فقط حتى إعادة تعيينهم.',
+      deleteConfirm:
+        'حذف هذا الدور؟ سيتم حرمان المستخدمين الذين لديهم هذا الدور فقط حتى إعادة تعيينهم.',
       systemProtected: 'لا يمكن حذف الأدوار النظامية.',
       noRoles: 'لا يوجد أدوار.',
       permissionGroup: 'المجال',

@@ -51,7 +51,13 @@ export function ProgressionBar({ data }: { data: ProgressionData }) {
                 }`}
               >
                 {m.is_completed ? (
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <svg
+                    className="w-3 h-3"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={3}
+                  >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                   </svg>
                 ) : (
@@ -63,7 +69,9 @@ export function ProgressionBar({ data }: { data: ProgressionData }) {
               )}
             </div>
             <div className="min-w-0 flex-1 pt-0.5">
-              <div className={`text-sm ${m.is_completed ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
+              <div
+                className={`text-sm ${m.is_completed ? 'text-foreground font-medium' : 'text-muted-foreground'}`}
+              >
                 {m.label}
               </div>
               {m.completed_at && (

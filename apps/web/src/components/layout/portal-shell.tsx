@@ -380,7 +380,8 @@ function resolvePortal(role: string, portalProp?: PortalShellProps['portal']) {
 
 function resolvePortalFromRoles(roles?: string[]): 'admin' | 'consultant' | 'customer' | 'user' {
   const list = roles || [];
-  if (list.includes('admin') || list.includes('super_admin') || list.includes('org_admin')) return 'admin';
+  if (list.includes('admin') || list.includes('super_admin') || list.includes('org_admin'))
+    return 'admin';
   if (list.includes('consultant') || list.includes('senior_consultant')) return 'consultant';
   if (list.includes('customer')) return 'customer';
   return 'user';

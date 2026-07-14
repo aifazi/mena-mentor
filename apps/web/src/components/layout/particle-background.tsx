@@ -3,8 +3,10 @@
 import { useEffect, useRef, useCallback } from 'react';
 
 function isMobile() {
-  return window.matchMedia('(max-width: 768px)').matches
-    || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return (
+    window.matchMedia('(max-width: 768px)').matches ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 interface Node {
@@ -56,7 +58,7 @@ export function ParticleBackground() {
       const dy = p.y - mouse.current.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < 120) {
-        const force = (120 - dist) / 120 * 0.4;
+        const force = ((120 - dist) / 120) * 0.4;
         p.vx += (dx / dist) * force;
         p.vy += (dy / dist) * force;
       }

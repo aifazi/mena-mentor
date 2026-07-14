@@ -95,7 +95,12 @@ export default function RegisterPage() {
       });
       const slug = useAuth.getState().user?.organization_slug;
       const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'saas.aifazi.net';
-      if (slug && rootDomain && typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+      if (
+        slug &&
+        rootDomain &&
+        typeof window !== 'undefined' &&
+        window.location.hostname !== 'localhost'
+      ) {
         window.location.href = `https://${slug}.${rootDomain}/admin-portal`;
       } else {
         router.push('/');
@@ -155,19 +160,21 @@ export default function RegisterPage() {
           </div>
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-muted-foreground">{tr.organizationName || 'Organization Name'}</label>
-          <input
-            required
-            value={form.organization_name}
-            onChange={update('organization_name')}
-            className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50 transition-colors"
-            placeholder="Your company name"
-            autoComplete="organization"
-          />
-        </div>
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-muted-foreground">{tr.password}</label>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-muted-foreground">
+              {tr.organizationName || 'Organization Name'}
+            </label>
+            <input
+              required
+              value={form.organization_name}
+              onChange={update('organization_name')}
+              className="w-full h-11 px-4 rounded-xl bg-background border border-border text-sm focus:outline-none focus:border-primary/50 transition-colors"
+              placeholder="Your company name"
+              autoComplete="organization"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-muted-foreground">{tr.password}</label>
             <div className="relative">
               <input
                 required

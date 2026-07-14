@@ -1,12 +1,7 @@
 // Shared role/permission helpers mirroring the backend catalog.
 
 export type RoleName =
-  | 'super_admin'
-  | 'admin'
-  | 'senior_consultant'
-  | 'consultant'
-  | 'customer'
-  | 'user';
+  'super_admin' | 'admin' | 'senior_consultant' | 'consultant' | 'customer' | 'user';
 
 // Highest-precedence first — used to pick the portal/landing route.
 export const ROLE_PRECEDENCE: RoleName[] = [

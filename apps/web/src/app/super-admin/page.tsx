@@ -17,7 +17,8 @@ export default function SuperAdminDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get('/admin/organizations')
+    api
+      .get('/admin/organizations')
       .then((res) => setOrgs(res.data.organizations))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -61,7 +62,9 @@ export default function SuperAdminDashboard() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${org.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'}`}>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full ${org.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'}`}
+                  >
                     {org.status}
                   </span>
                 </div>

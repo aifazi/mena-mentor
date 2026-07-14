@@ -391,10 +391,7 @@ export default function AdminUsersPage() {
               <label className="block text-xs font-medium text-muted-foreground mb-1">
                 {tu.status}
               </label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => setForm({ ...form, status: v })}
-              >
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
                 <SelectTrigger>
                   <SelectValue placeholder={tu.statusPlaceholder} />
                 </SelectTrigger>
@@ -437,7 +434,12 @@ export default function AdminUsersPage() {
             </button>
             <button
               onClick={handleCreate}
-              disabled={!form.full_name || !form.email || form.roles.length === 0 || createMutation.isPending}
+              disabled={
+                !form.full_name ||
+                !form.email ||
+                form.roles.length === 0 ||
+                createMutation.isPending
+              }
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {createMutation.isPending ? '...' : tu.createUser}
@@ -462,11 +464,7 @@ export default function AdminUsersPage() {
                   key={r.id}
                   className="flex items-center gap-3 rounded-lg border border-border px-3 py-2 cursor-pointer hover:bg-muted/60"
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleRole(r.name)}
-                  />
+                  <input type="checkbox" checked={checked} onChange={() => toggleRole(r.name)} />
                   <div>
                     <div className="text-sm font-medium">{roleLabel(r.name)}</div>
                     {r.description && (

@@ -92,10 +92,7 @@ export default function AdminLeadsPage() {
       ]);
       return {
         data: {
-          users: [
-            ...(consultants.data?.users ?? []),
-            ...(seniors.data?.users ?? []),
-          ],
+          users: [...(consultants.data?.users ?? []), ...(seniors.data?.users ?? [])],
         },
       };
     },
@@ -245,8 +242,8 @@ export default function AdminLeadsPage() {
                     </td>
                     <td className="py-3 text-muted-foreground">
                       {lead.assigned_consultant_id
-                        ? consultantNameById[lead.assigned_consultant_id] ??
-                          lead.assigned_consultant_id
+                        ? (consultantNameById[lead.assigned_consultant_id] ??
+                          lead.assigned_consultant_id)
                         : tl.unassigned}
                     </td>
                     <td className="py-3 text-muted-foreground">

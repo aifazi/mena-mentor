@@ -4,13 +4,7 @@ import type { NextRequest } from 'next/server';
 const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'saas.aifazi.net';
 
 type Role =
-  | 'admin'
-  | 'super_admin'
-  | 'org_admin'
-  | 'consultant'
-  | 'senior_consultant'
-  | 'customer'
-  | 'user';
+  'admin' | 'super_admin' | 'org_admin' | 'consultant' | 'senior_consultant' | 'customer' | 'user';
 
 const ADMIN_ROLES: Role[] = ['admin', 'super_admin', 'org_admin'];
 const PORTAL_ROLES: Role[] = [
@@ -63,7 +57,9 @@ function getOrgSlug(host: string): string | null {
   const h = host.toLowerCase().split(':')[0];
   const root = ROOT_DOMAIN.toLowerCase();
   if (h === root || h === `www.${root}`) return null;
-  const match = h.match(new RegExp(`^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\\.${root.replace(/\./g, '\\.')}$`));
+  const match = h.match(
+    new RegExp(`^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\\.${root.replace(/\./g, '\\.')}$`)
+  );
   return match ? match[1] : null;
 }
 

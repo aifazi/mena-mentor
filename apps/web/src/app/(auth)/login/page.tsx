@@ -68,14 +68,22 @@ function LoginForm() {
       router.push(destinationFor(role));
     } catch (err: any) {
       const msg = err.response?.data?.detail;
-      console.error('[login] error:', err, 'response:', err.response, 'message:', err.message, 'code:', err.code);
+      console.error(
+        '[login] error:',
+        err,
+        'response:',
+        err.response,
+        'message:',
+        err.message,
+        'code:',
+        err.code
+      );
       if (msg) setError(msg);
       else if (err.response?.status === 429)
         setError('Too many attempts. Please wait a minute and try again.');
       else if (err.code === 'ERR_NETWORK')
         setError('Unable to reach the server. Please ensure the backend is running on port 8001.');
-      else if (err.code === 'ECONNABORTED')
-        setError('Request timed out. Please try again.');
+      else if (err.code === 'ECONNABORTED') setError('Request timed out. Please try again.');
       else if (err.response?.status)
         setError(`Server error (${err.response.status}). Please try again.`);
       else setError('Connection error. Please check your internet and try again.');

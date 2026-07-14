@@ -22,7 +22,13 @@ interface AuthState {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
-  register: (data: { email: string; password: string; full_name: string; phone?: string; organization_name?: string }) => Promise<void>;
+  register: (data: {
+    email: string;
+    password: string;
+    full_name: string;
+    phone?: string;
+    organization_name?: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   fetchMe: () => Promise<void>;
 }
