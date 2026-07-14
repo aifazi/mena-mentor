@@ -115,7 +115,7 @@ export default function AdminLeadsPage() {
   });
 
   const leads: Lead[] = leadsData?.data?.leads ?? leadsData?.data ?? [];
-  const consultants: Consultant[] = consultantsData?.data?.users ?? consultantsData?.data ?? [];
+  const consultants: Consultant[] = (consultantsData as any)?.data?.users ?? [];
   const teamsArr: Team[] = teamsData?.teams ?? teamsData ?? [];
   const consultantNameById: Record<string, string> = Object.fromEntries(
     consultants.map((c) => [c.id, c.full_name])
