@@ -8,8 +8,12 @@ def _client_ip(request) -> str:
         return forwarded.split(",")[0].strip()
     return get_remote_address(request)
 
+storage_uri = "memory://"
+if settings.REDIS_URL and "localhost" not in settings.REDIS_URL:
+    storage_uri = settings.REDIS_URL
+
 limiter = Limiter(
     key_func=_client_ip,
     default_limits=["100/minute"],
-    storage_uri=settings.REDIS_URL.replace("redis://", "redis://") + "/1",
+    storage_uri=storage_uri,
 )
