@@ -166,6 +166,7 @@ async def list_users(
                 "roles": u.role_names,
                 "status": u.status,
                 "email_verified": u.email_verified,
+                "organization_id": str(u.organization_id) if u.organization_id else None,
                 "created_at": u.created_at,
             }
             for u in users
@@ -186,6 +187,10 @@ class CreateUserRequest(BaseModel):
 
 class UserRolesRequest(BaseModel):
     roles: List[str]
+
+
+class AssignOrgRequest(BaseModel):
+    organization_id: str
 
 
 class RoleCreateRequest(BaseModel):
@@ -445,6 +450,48 @@ async def update_user_roles(
         "full_name": user.full_name,
         "role": user.primary_role,
         "roles": user.role_names,
+        "status": user.status,
+        "created_at": user.created_at,
+    }
+
+
+@router.put("/users/{user_id}/organization")
+async def assign_user_organization(
+    user_id: UUID,
+    data: AssignOrgRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin")),
+):
+    result = await db.execute(
+        select(User).options(selectinload(User.roles), selectinload(User.organization)).where(User.id == user_id)
+    )
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    org_result = await db.execute(select(Organization).where(Organization.id == data.organization_id))
+    org = org_result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+    if org.status != "active":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Organization is not active")
+
+    if user.organization_id and user.organization_id != org.id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User already belongs to another organization")
+
+    user.organization_id = org.id
+    await db.commit()
+    await db.refresh(user)
+
+    org_slug = org.slug if hasattr(org, 'slug') else None
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.primary_role,
+        "roles": user.role_names,
+        "organization_id": str(org.id),
+        "organization_slug": org_slug,
         "status": user.status,
         "created_at": user.created_at,
     }

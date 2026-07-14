@@ -3,6 +3,7 @@ node_modules/
 .turbo/
 .env
 .env.local
+.env.vercel
 *.pyc
 __pycache__/
 .venv/
