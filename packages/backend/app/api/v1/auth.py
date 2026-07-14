@@ -8,11 +8,9 @@ from typing import Optional
 from datetime import datetime, timedelta
 
 import hashlib
-import re
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.services.cloudflare import cloudflare
 from app.core.security import (
     verify_password,
     get_password_hash,
@@ -27,7 +25,7 @@ from app.core.security import (
     user_token_data,
 )
 from app.models.user import User, RefreshToken
-from app.models.organization import Organization, OrganizationModule, Module
+
 from app.models.role import Role
 from app.core.limiter import limiter
 from app.core.csrf import generate_csrf_token
@@ -41,7 +39,6 @@ class RegisterRequest(BaseModel):
     full_name: str
     username: Optional[str] = None
     phone: Optional[str] = None
-    organization_name: Optional[str] = None
     device_fingerprint: Optional[str] = None
 
 
@@ -148,69 +145,22 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
                 detail="A user with this phone number already exists.",
             )
 
-    organization = None
-    role_name = "customer"
-    if data.organization_name:
-        slug = data.organization_name.strip().lower().replace(" ", "-").replace("_", "-")
-        slug = re.sub(r"[^a-z0-9-]", "", slug)[:100]
-        if not slug:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid organization name.",
-            )
-        existing_org = await db.execute(select(Organization).where(Organization.slug == slug))
-        if existing_org.scalar_one_or_none():
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An organization with this name already exists.",
-            )
-        organization = Organization(
-            name=data.organization_name.strip(),
-            slug=slug,
-        )
-        db.add(organization)
-        await db.flush()
-
-        # Create Cloudflare DNS record for org subdomain
-        cf_result = await cloudflare.create_dns_record(slug)
-        if not cf_result.get("success"):
-            import logging
-            logging.warning(f"Cloudflare DNS creation failed for {slug}: {cf_result.get('errors')}")
-
-        role_name = "org_admin"
-
     user = User(
         email=data.email,
         password_hash=get_password_hash(data.password),
         full_name=data.full_name,
         username=data.username.strip().lower() if data.username else None,
         phone=data.phone.strip() if data.phone else None,
-        role=role_name,
-        organization_id=organization.id if organization else None,
+        role="customer",
     )
     user.roles = []
-    if organization:
-        user._org_slug = slug
     db.add(user)
     await db.flush()
 
-    # Assign role
-    role_result = await db.execute(select(Role).where(Role.name == role_name))
+    role_result = await db.execute(select(Role).where(Role.name == "customer"))
     default_role = role_result.scalar_one_or_none()
     if default_role:
         user.roles = [default_role]
-
-    # Enable default modules for new org
-    if organization:
-        module_result = await db.execute(select(Module).where(Module.is_public == True))
-        public_modules = module_result.scalars().all()
-        for mod in public_modules:
-            om = OrganizationModule(
-                organization_id=organization.id,
-                module_id=mod.id,
-                enabled=True,
-            )
-            db.add(om)
 
     await db.flush()
 

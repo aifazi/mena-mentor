@@ -38,9 +38,10 @@ UAE business-formation / compliance SaaS. Turborepo monorepo (npm workspaces).
 - Every user has an optional `organization_id` FK to `organizations`. Users without an org are standalone.
 - Orgs have a unique `slug`. Members access their org at `<slug>.saas.aifazi.net`. Root domain serves super-admin.
 - Subdomain routing: frontend middleware sets `x-org-slug` header → `OrgContextMiddleware` reads it → `resolve_org_from_host()` looks up the org.
-- **Registration with org:** `POST /api/v1/auth/register` with `organization_name` creates a new `Organization`, sets the user as `org_admin`, creates a Cloudflare CNAME DNS record for the subdomain, and enables public modules. Without `organization_name`, the user registers as a standalone `customer`.
-- **Admin creates user (no org):** `POST /api/v1/admin/users` — user is created without an `organization_id`. There is no endpoint to assign an existing user to an existing org post-creation.
-- **Employee invite (assigns to org):** `POST /api/v1/employees/invite` — if the invited user has no org, their `organization_id` is set to the inviter's org. Rejects if the user already belongs to a different org.
+- **Registration:** Users always register as standalone `customer` (no `organization_name`). An admin must assign org access after approval.
+- **Admin assigns org:** `PUT /api/v1/admin/users/{user_id}/organization` with body `{"organization_id": "..."}` sets the user's `organization_id`. Rejects if the user already belongs to another org. Requires `admin` or `super_admin` role.
+- **Admin creates user:** `POST /api/v1/admin/users` — user is created without an `organization_id`. Must be assigned separately.
+- **Employee invite:** `POST /api/v1/employees/invite` — if the invited user has no org, their `organization_id` is set to the inviter's org. Rejects if the user already belongs to a different org.
 - **Super-admin:** `GET /api/v1/admin/organizations` lists all orgs. `GET /api/v1/admin/organizations/{id}` shows org details. The `super-admin` frontend page (`/super-admin`) displays the org list with user counts.
 - **Org-scoped data:** `Organization`, `User`, `Employee`, `Department`, and `OrganizationModule` all carry `organization_id`. Queries filter by `current_user.organization_id`.
 - **Registration creates Cloudflare DNS:** `POST /api/v1/auth/register` with `organization_name` calls `cloudflare.create_dns_record(slug)` to create a `CNAME <slug> → <ROOT_DOMAIN>`. Failure is logged but does not block registration.
