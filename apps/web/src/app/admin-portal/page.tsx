@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/stores/auth-store';
@@ -192,12 +193,12 @@ export default function AdminPortalDashboard() {
         <div className="portal-card overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center justify-between">
             <span className="waypoint-label">{td.recentLeads}</span>
-            <a
+            <Link
               href="/admin-portal/leads"
               className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
             >
               {td.viewAll} →
-            </a>
+            </Link>
           </div>
           <div className="p-4">
             {leads?.length === 0 ? (
@@ -242,12 +243,12 @@ export default function AdminPortalDashboard() {
         <div className="portal-card overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center justify-between">
             <span className="waypoint-label">{td.upcomingAppointments}</span>
-            <a
+            <Link
               href="/admin-portal/appointments"
               className="text-xs text-primary hover:opacity-70 transition-opacity font-medium"
             >
               {td.viewAll} →
-            </a>
+            </Link>
           </div>
           <div className="p-4">
             {!appointments || appointments.length === 0 ? (
