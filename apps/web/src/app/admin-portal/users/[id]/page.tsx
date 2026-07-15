@@ -17,6 +17,8 @@ interface UserProfile {
   status: string;
   email_verified: boolean;
   mfa_enabled: boolean;
+  organization_id?: string;
+  organization_name?: string;
   last_login?: string;
   created_at?: string;
   has_customer_profile: boolean;
@@ -244,6 +246,7 @@ export default function AdminUserProfilePage() {
                   ['Phone', p.phone ?? '—'],
                   ['Role', p.role],
                   ['Status', p.status],
+                  ['Organization', p.organization_name ?? '—'],
                   ['Customer Profile', p.has_customer_profile ? 'Yes' : 'No'],
                   ['MFA', p.mfa_enabled ? 'Enabled' : 'Disabled'],
                   ['Email Verified', p.email_verified ? 'Yes' : 'No'],
@@ -507,8 +510,15 @@ function UserEditForm({
     status: user.status || 'active',
     password: '',
   });
+  const [orgId, setOrgId] = useState(user.organization_id || '');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  const { data: orgsData } = useQuery({
+    queryKey: ['admin', 'organizations'],
+    queryFn: () => api.get('/admin/organizations'),
+  });
+  const orgs = (orgsData?.data as any)?.organizations ?? [];
 
   const mutation = useMutation({
     mutationFn: (data: any) => api.put(`/admin/users/${userId}/profile`, data),
@@ -519,6 +529,20 @@ function UserEditForm({
     },
     onError: (err: any) => {
       setError(err?.response?.data?.detail || 'Update failed.');
+      setSuccess('');
+    },
+  });
+
+  const orgMutation = useMutation({
+    mutationFn: (organization_id: string) =>
+      api.put(`/admin/users/${userId}/organization`, { organization_id: organization_id || null }),
+    onSuccess: () => {
+      setSuccess('Organization updated successfully.');
+      setError('');
+      onSaved();
+    },
+    onError: (err: any) => {
+      setError(err?.response?.data?.detail || 'Failed to update organization.');
       setSuccess('');
     },
   });
@@ -626,6 +650,39 @@ function UserEditForm({
             </button>
           </div>
         </form>
+      </motion.div>
+
+      {/* Organization Assignment */}
+      <motion.div variants={item} className="portal-card p-6 max-w-2xl mt-6">
+        <p className="text-[10px] font-mono tracking-[2px] text-muted-foreground uppercase mb-6">
+          Organization Assignment
+        </p>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1">Organization</label>
+            <select
+              value={orgId}
+              onChange={(e) => setOrgId(e.target.value)}
+              className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            >
+              <option value="">— No Organization —</option>
+              {orgs.map((o: any) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} ({o.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={() => orgMutation.mutate(orgId || 'none')}
+              disabled={orgMutation.isPending}
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {orgMutation.isPending ? 'Saving...' : 'Assign Organization'}
+            </button>
+          </div>
+        </div>
       </motion.div>
     </motion.div>
   );

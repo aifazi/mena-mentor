@@ -1,4 +1,5 @@
 import asyncio
+import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete as sa_delete, update as sa_update
@@ -139,7 +140,7 @@ async def list_users(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
-    query = select(User).options(selectinload(User.roles))
+    query = select(User).options(selectinload(User.roles), selectinload(User.organization))
 
     if role:
         query = query.where(User.role == role)
@@ -167,6 +168,7 @@ async def list_users(
                 "status": u.status,
                 "email_verified": u.email_verified,
                 "organization_id": str(u.organization_id) if u.organization_id else None,
+                "organization_name": u.organization.name if u.organization else None,
                 "created_at": u.created_at,
             }
             for u in users
@@ -528,7 +530,7 @@ async def get_admin_user_profile(
 ):
     """Get detailed user profile with ticket/application/lead stats."""
     result = await db.execute(
-        select(User).options(selectinload(User.roles), selectinload(User.customer_profile)).where(User.id == user_id)
+        select(User).options(selectinload(User.roles), selectinload(User.customer_profile), selectinload(User.organization)).where(User.id == user_id)
     )
     user = result.scalar_one_or_none()
     if not user:
@@ -591,11 +593,18 @@ async def get_admin_user_profile(
 
     def _s(v):
         return v.isoformat() if isinstance(v, datetime) else v
+
+    org_name = None
+    if user.organization:
+        org_name = user.organization.name
+
     return {
         "id": str(user.id), "email": user.email, "full_name": user.full_name,
         "username": user.username, "phone": user.phone, "avatar_url": user.avatar_url,
         "role": user.primary_role, "roles": user.role_names, "status": user.status, "email_verified": user.email_verified,
         "mfa_enabled": user.mfa_enabled,
+        "organization_id": str(user.organization_id) if user.organization_id else None,
+        "organization_name": org_name,
         "last_login": _s(user.last_login), "created_at": _s(user.created_at),
         "has_customer_profile": customer is not None,
         "customer_id": str(customer_id) if customer_id else None,
@@ -1061,6 +1070,157 @@ async def get_organization_detail(org_id: str, db: AsyncSession = Depends(get_db
         "id": str(org.id),
         "name": org.name,
         "slug": org.slug,
+        "status": org.status,
+        "settings": org.settings,
+        "created_at": org.created_at.isoformat() if org.created_at else None,
+    }
+
+
+class AssignOrganizationRequest(BaseModel):
+    organization_id: Optional[str] = None
+
+
+@router.put("/users/{user_id}/organization")
+async def assign_user_organization(
+    user_id: UUID,
+    data: AssignOrganizationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin", "admin")),
+):
+    """Assign a user to an organization (super_admin/admin only)."""
+    user_result = await db.execute(
+        select(User).options(selectinload(User.roles)).where(User.id == user_id)
+    )
+    user = user_result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if data.organization_id:
+        org_result = await db.execute(
+            select(Organization).where(Organization.id == data.organization_id)
+        )
+        org = org_result.scalar_one_or_none()
+        if not org:
+            raise HTTPException(status_code=404, detail="Organization not found.")
+        user.organization_id = org.id
+        org_name = org.name
+        org_slug = org.slug
+    else:
+        user.organization_id = None
+        org_name = None
+        org_slug = None
+
+    await db.commit()
+    await db.refresh(user)
+
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "full_name": user.full_name,
+        "organization_id": str(user.organization_id) if user.organization_id else None,
+        "organization_name": org_name,
+        "organization_slug": org_slug,
+    }
+
+
+class AdminCreateOrganization(BaseModel):
+    name: str
+    slug: Optional[str] = None
+    logo_url: Optional[str] = None
+
+
+@router.post("/organizations", status_code=status.HTTP_201_CREATED)
+async def create_organization(
+    data: AdminCreateOrganization,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin", "admin")),
+):
+    """Create a new organization (super_admin/admin only)."""
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Organization name is required.")
+
+    if data.slug:
+        slug = data.slug.strip().lower().replace(" ", "-")
+        existing = await db.execute(select(Organization).where(Organization.slug == slug))
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail="An organization with this slug already exists.")
+    else:
+        base_slug = re.sub(r"[^a-z0-9-]", "", name.lower().replace(" ", "-"))[:80]
+        slug = base_slug
+        counter = 1
+        while True:
+            existing = await db.execute(select(Organization).where(Organization.slug == slug))
+            if not existing.scalar_one_or_none():
+                break
+            slug = f"{base_slug}-{counter}"
+            counter += 1
+
+    org = Organization(
+        name=name,
+        slug=slug,
+        logo_url=data.logo_url,
+        status="active",
+        settings={},
+    )
+    db.add(org)
+    await db.commit()
+    await db.refresh(org)
+
+    return {
+        "id": str(org.id),
+        "name": org.name,
+        "slug": org.slug,
+        "logo_url": org.logo_url,
+        "status": org.status,
+        "created_at": org.created_at.isoformat() if org.created_at else None,
+    }
+
+
+class AdminOrganizationUpdate(BaseModel):
+    name: Optional[str] = None
+    logo_url: Optional[str] = None
+    settings: Optional[dict] = None
+    status: Optional[str] = None
+
+
+@router.put("/organizations/{org_id}")
+async def update_organization(
+    org_id: str,
+    data: AdminOrganizationUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin", "admin")),
+):
+    """Update organization details (super_admin/admin only)."""
+    try:
+        org_uuid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+
+    result = await db.execute(select(Organization).where(Organization.id == org_uuid))
+    org = result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+
+    if data.name is not None:
+        org.name = data.name.strip()
+    if data.logo_url is not None:
+        org.logo_url = data.logo_url
+    if data.settings is not None:
+        org.settings = data.settings
+    if data.status is not None:
+        if data.status not in ("active", "suspended", "disabled"):
+            raise HTTPException(status_code=400, detail="Status must be 'active', 'suspended', or 'disabled'.")
+        org.status = data.status
+
+    await db.commit()
+    await db.refresh(org)
+
+    return {
+        "id": str(org.id),
+        "name": org.name,
+        "slug": org.slug,
+        "logo_url": org.logo_url,
         "status": org.status,
         "settings": org.settings,
         "created_at": org.created_at.isoformat() if org.created_at else None,

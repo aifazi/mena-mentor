@@ -29,7 +29,17 @@ interface User {
   roles?: string[];
   status: string;
   email_verified?: boolean;
+  organization_id?: string;
+  organization_name?: string;
   created_at: string;
+}
+
+interface OrganizationItem {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  user_count: number;
 }
 
 interface RoleType {
@@ -82,6 +92,8 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [manageUser, setManageUser] = useState<User | null>(null);
+  const [assignOrgUser, setAssignOrgUser] = useState<User | null>(null);
+  const [selectedOrgId, setSelectedOrgId] = useState<string>('');
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [form, setForm] = useState<NewUser>({
     full_name: '',
@@ -104,6 +116,13 @@ export default function AdminUsersPage() {
     queryFn: () => api.get('/admin/roles'),
   });
 
+  const { data: orgsData } = useQuery({
+    queryKey: ['admin', 'organizations'],
+    queryFn: () => api.get('/admin/organizations'),
+  });
+
+  const orgs: OrganizationItem[] = (orgsData?.data as any)?.organizations ?? [];
+
   const roles: RoleType[] = rolesData?.data ?? [];
 
   const verifyMutation = useMutation({
@@ -117,6 +136,15 @@ export default function AdminUsersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       setManageUser(null);
+    },
+  });
+
+  const assignOrgMutation = useMutation({
+    mutationFn: ({ userId, organization_id }: { userId: string; organization_id: string | null }) =>
+      api.put(`/admin/users/${userId}/organization`, { organization_id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      setAssignOrgUser(null);
     },
   });
 
@@ -243,6 +271,9 @@ export default function AdminUsersPage() {
                     {tu.verified}
                   </th>
                   <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
+                    Organization
+                  </th>
+                  <th className="pb-3 pt-4 text-left font-medium text-muted-foreground">
                     {tu.actions}
                   </th>
                 </tr>
@@ -276,6 +307,11 @@ export default function AdminUsersPage() {
                         {u.email_verified ? tu.verified : tu.unverified}
                       </span>
                     </td>
+                    <td className="py-3 text-xs text-muted-foreground max-w-[140px] truncate">
+                      {u.organization_name || (
+                        <span className="italic">—</span>
+                      )}
+                    </td>
                     <td className="py-3">
                       <div className="flex items-center gap-2">
                         {isAdmin && !u.email_verified && (
@@ -303,13 +339,24 @@ export default function AdminUsersPage() {
                             {tu.manageRoles}
                           </button>
                         )}
+                        {isAdmin && (
+                          <button
+                            onClick={() => {
+                              setAssignOrgUser(u);
+                              setSelectedOrgId(u.organization_id || '');
+                            }}
+                            className="inline-flex items-center justify-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors"
+                          >
+                            Org
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
                 ))}
                 {filteredUsers.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                    <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
                       {tu.noUsers}
                     </td>
                   </tr>
@@ -443,6 +490,58 @@ export default function AdminUsersPage() {
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {createMutation.isPending ? '...' : tu.createUser}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Organization */}
+      <Dialog open={!!assignOrgUser} onOpenChange={(o) => !o && setAssignOrgUser(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Assign Organization — {assignOrgUser?.full_name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-2">
+                Organization
+              </label>
+              <Select value={selectedOrgId} onValueChange={setSelectedOrgId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select an organization" />
+                </SelectTrigger>
+                <SelectContent portal={false}>
+                  <SelectItem value="">— No Organization —</SelectItem>
+                  {orgs.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name} ({o.slug}) — {o.user_count} users
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <button
+              onClick={() => setAssignOrgUser(null)}
+              className="corner-cut inline-flex items-center justify-center border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() =>
+                assignOrgUser &&
+                assignOrgMutation.mutate({
+                  userId: assignOrgUser.id,
+                  organization_id: selectedOrgId || null,
+                })
+              }
+              disabled={assignOrgMutation.isPending}
+              className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {assignOrgMutation.isPending ? '...' : 'Save'}
             </button>
           </DialogFooter>
         </DialogContent>
