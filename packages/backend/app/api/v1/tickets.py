@@ -96,6 +96,9 @@ async def list_tickets(
             count_q = count_q.where(Ticket.customer_id == c.id)
         else:
             return {"total": 0, "tickets": []}
+    elif current_user.organization_id:
+        query = query.where(Ticket.organization_id == current_user.organization_id)
+        count_q = count_q.where(Ticket.organization_id == current_user.organization_id)
 
     if status:
         query = query.where(Ticket.status == status)
@@ -160,6 +163,7 @@ async def create_ticket(
         description=data.description,
         category=data.category,
         priority=data.priority,
+        organization_id=current_user.organization_id,
     )
     db.add(ticket)
     await db.commit()
@@ -173,7 +177,10 @@ async def get_ticket(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Ticket).where(Ticket.id == ticket_id))
+    query = select(Ticket).where(Ticket.id == ticket_id)
+    if current_user.organization_id and current_user.primary_role != "customer":
+        query = query.where(Ticket.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     ticket = result.scalar_one_or_none()
     if not ticket:
         raise HTTPException(404, detail="Ticket not found")
@@ -225,7 +232,10 @@ async def respond_ticket(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Ticket).where(Ticket.id == ticket_id))
+    query = select(Ticket).where(Ticket.id == ticket_id)
+    if current_user.organization_id and current_user.primary_role != "customer":
+        query = query.where(Ticket.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     ticket = result.scalar_one_or_none()
     if not ticket:
         raise HTTPException(404, detail="Ticket not found")
@@ -263,7 +273,10 @@ async def update_ticket_status(
 ):
     if data.status not in TICKET_STATUSES:
         raise HTTPException(400, detail=f"Invalid status. Must be one of: {', '.join(TICKET_STATUSES)}")
-    result = await db.execute(select(Ticket).where(Ticket.id == ticket_id))
+    query = select(Ticket).where(Ticket.id == ticket_id)
+    if current_user.organization_id:
+        query = query.where(Ticket.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     ticket = result.scalar_one_or_none()
     if not ticket:
         raise HTTPException(404, detail="Ticket not found")
@@ -281,7 +294,10 @@ async def assign_ticket(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("tickets:assign")),
 ):
-    result = await db.execute(select(Ticket).where(Ticket.id == ticket_id))
+    query = select(Ticket).where(Ticket.id == ticket_id)
+    if current_user.organization_id:
+        query = query.where(Ticket.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     ticket = result.scalar_one_or_none()
     if not ticket:
         raise HTTPException(404, detail="Ticket not found")

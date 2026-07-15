@@ -13,6 +13,7 @@ class Ticket(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     ticket_number = Column(String(10), unique=True, nullable=False, index=True)
     customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
+    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=True, index=True)
     subject = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     category = Column(String(50), default="general")  # support, billing, technical, general

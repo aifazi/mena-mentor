@@ -12,6 +12,7 @@ class Lead(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=True, index=True)
+    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=True, index=True)
     source = Column(String(50), nullable=False)  # wizard, referral, google_ads, walk_in, whatsapp, contact_form
     stage = Column(String(30), default="new_lead")
     score = Column(Integer, default=0)

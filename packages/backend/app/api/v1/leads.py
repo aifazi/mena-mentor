@@ -116,6 +116,9 @@ async def list_leads(
 ):
     query = select(Lead)
 
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+
     if stage:
         query = query.where(Lead.stage == stage)
     if assigned_to:
@@ -141,10 +144,10 @@ async def get_pipeline(
         "proposal_sent", "negotiation", "won", "lost",
     ]
 
-    result = await db.execute(
-        select(Lead.stage, func.count(Lead.id), func.array_agg(Lead.id))
-        .group_by(Lead.stage)
-    )
+    base_query = select(Lead.stage, func.count(Lead.id), func.array_agg(Lead.id))
+    if current_user.organization_id:
+        base_query = base_query.where(Lead.organization_id == current_user.organization_id)
+    result = await db.execute(base_query.group_by(Lead.stage))
     stage_data = {row[0]: {"count": row[1], "lead_ids": row[2] or []} for row in result.all()}
 
     pipeline = {}
@@ -168,7 +171,10 @@ async def get_lead(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
 ):
-    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    query = select(Lead).where(Lead.id == lead_id)
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     lead = result.scalar_one_or_none()
 
     if not lead:
@@ -187,7 +193,10 @@ async def assign_lead(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
-    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    query = select(Lead).where(Lead.id == lead_id)
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     lead = result.scalar_one_or_none()
 
     if not lead:
@@ -216,7 +225,10 @@ async def update_lead_stage(
             detail=f"Invalid stage. Must be one of: {', '.join(VALID_STAGES)}",
         )
 
-    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    query = select(Lead).where(Lead.id == lead_id)
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     lead = result.scalar_one_or_none()
 
     if not lead:
@@ -237,7 +249,10 @@ async def get_or_create_lead_thread(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
 ):
-    result = await db.execute(select(Lead).where(Lead.id == lead_id))
+    query = select(Lead).where(Lead.id == lead_id)
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     lead = result.scalar_one_or_none()
 
     if not lead:

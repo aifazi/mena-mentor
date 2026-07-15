@@ -47,6 +47,9 @@ async def list_documents(
 ):
     query = select(Document)
     
+    if current_user.organization_id:
+        query = query.where(Document.organization_id == current_user.organization_id)
+    
     if application_id:
         query = query.where(Document.application_id == application_id)
     
@@ -130,6 +133,7 @@ async def upload_document(
         mime_type=file.content_type,
         status="pending_review",
         uploaded_by=current_user.id,
+        organization_id=current_user.organization_id,
     )
     db.add(document)
     await db.flush()
@@ -143,7 +147,10 @@ async def get_document(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Document).where(Document.id == document_id))
+    query = select(Document).where(Document.id == document_id)
+    if current_user.organization_id:
+        query = query.where(Document.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     document = result.scalar_one_or_none()
     
     if not document:
@@ -172,7 +179,10 @@ async def update_document_status(
             detail="Insufficient permissions",
         )
     
-    result = await db.execute(select(Document).where(Document.id == document_id))
+    query = select(Document).where(Document.id == document_id)
+    if current_user.organization_id:
+        query = query.where(Document.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     document = result.scalar_one_or_none()
     
     if not document:

@@ -41,6 +41,9 @@ async def list_applications(
 ):
     query = select(Application)
     
+    if current_user.organization_id and current_user.primary_role != "customer":
+        query = query.where(Application.organization_id == current_user.organization_id)
+
     if current_user.role == "customer":
         # Customers see only their own applications
         from app.models.customer import Customer
@@ -78,6 +81,7 @@ async def create_application(
         service_type=data.service_type,
         jurisdiction=data.jurisdiction,
         current_stage="lead_qualification",
+        organization_id=current_user.organization_id,
     )
     db.add(application)
     await db.flush()
@@ -91,7 +95,10 @@ async def get_application(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Application).where(Application.id == application_id))
+    query = select(Application).where(Application.id == application_id)
+    if current_user.organization_id and current_user.primary_role != "customer":
+        query = query.where(Application.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     application = result.scalar_one_or_none()
     
     if not application:
@@ -110,7 +117,10 @@ async def update_application_stage(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "consultant", "senior_consultant")),
 ):
-    result = await db.execute(select(Application).where(Application.id == application_id))
+    query = select(Application).where(Application.id == application_id)
+    if current_user.organization_id:
+        query = query.where(Application.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     application = result.scalar_one_or_none()
     
     if not application:

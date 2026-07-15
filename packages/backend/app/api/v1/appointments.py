@@ -198,6 +198,9 @@ async def list_appointments(
 ):
     query = select(Appointment)
     
+    if current_user.organization_id:
+        query = query.where(Appointment.organization_id == current_user.organization_id)
+
     if start_date:
         query = query.where(Appointment.appointment_date >= start_date)
     if end_date:
@@ -262,6 +265,8 @@ async def check_conflicts(
         Appointment.appointment_date == appointment_date,
         Appointment.status.in_(["booked", "pending"]),
     )
+    if current_user.organization_id:
+        query = query.where(Appointment.organization_id == current_user.organization_id)
     if exclude_id:
         query = query.where(Appointment.id != exclude_id)
 
@@ -346,6 +351,7 @@ async def create_appointment(
         notes=data.notes,
         meeting_url=meeting_url,
         status="booked",
+        organization_id=current_user.organization_id,
     )
     db.add(appointment)
     await db.flush()
@@ -383,7 +389,10 @@ async def reschedule_appointment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Appointment).where(Appointment.id == appointment_id))
+    query = select(Appointment).where(Appointment.id == appointment_id)
+    if current_user.organization_id:
+        query = query.where(Appointment.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     appointment = result.scalar_one_or_none()
     
     if not appointment:
@@ -409,7 +418,10 @@ async def cancel_appointment(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Appointment).where(Appointment.id == appointment_id))
+    query = select(Appointment).where(Appointment.id == appointment_id)
+    if current_user.organization_id:
+        query = query.where(Appointment.organization_id == current_user.organization_id)
+    result = await db.execute(query)
     appointment = result.scalar_one_or_none()
     
     if not appointment:

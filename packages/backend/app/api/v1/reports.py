@@ -28,6 +28,9 @@ async def get_lead_report(
 ):
     query = select(Lead)
     
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+
     if start_date:
         query = query.where(Lead.created_at >= start_date)
     if end_date:
@@ -77,7 +80,10 @@ async def export_lead_report(
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
     query = select(Lead)
-    
+
+    if current_user.organization_id:
+        query = query.where(Lead.organization_id == current_user.organization_id)
+
     if start_date:
         query = query.where(Lead.created_at >= start_date)
     if end_date:
@@ -118,6 +124,8 @@ async def get_revenue_report(
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
     query = select(Invoice).where(Invoice.status == "paid")
+    if current_user.organization_id:
+        query = query.where(Invoice.organization_id == current_user.organization_id)
     if start_date:
         query = query.where(Invoice.paid_at >= start_date)
     if end_date:
@@ -175,6 +183,8 @@ async def get_consultant_performance(
     for c in consultants:
         # Applications assigned (via leads)
         lead_query = select(Lead).where(Lead.assigned_consultant_id == c.id)
+        if current_user.organization_id:
+            lead_query = lead_query.where(Lead.organization_id == current_user.organization_id)
         if start_date:
             lead_query = lead_query.where(Lead.created_at >= start_date)
         if end_date:

@@ -13,6 +13,7 @@ class Invoice(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
     application_id = Column(UUID(as_uuid=True), ForeignKey("applications.id"), nullable=True, index=True)
+    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=True, index=True)
     invoice_number = Column(String(50), unique=True, nullable=False)
     subtotal = Column(Numeric(12, 2), nullable=False)
     vat_amount = Column(Numeric(12, 2), nullable=False)
