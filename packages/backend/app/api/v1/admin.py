@@ -38,6 +38,7 @@ from app.models.audit import AuditLog
 from app.models.lead import LeadNote
 from app.models.team import Team, team_members
 from app.models.organization import Organization, OrganizationModule
+from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
 from sqlalchemy import or_
 
 router = APIRouter()
@@ -1254,3 +1255,222 @@ async def update_organization(
         "settings": org.settings,
         "created_at": org.created_at.isoformat() if org.created_at else None,
     }
+
+
+class AdminCustomerUpdate(BaseModel):
+    full_name: Optional[str] = None
+    preferred_contact_method: Optional[str] = None
+    preferred_contact_time: Optional[str] = None
+    account_manager_id: Optional[str] = None
+
+
+@router.get("/customers")
+async def list_admin_customers(
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    account_manager_id: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 25,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin")),
+):
+    query = select(Customer).outerjoin(User, User.id == Customer.user_id)
+
+    conditions = []
+    if search:
+        like = f"%{search}%"
+        conditions.append(
+            or_(Customer.full_name.ilike(like), User.email.ilike(like))
+        )
+    if account_manager_id:
+        try:
+            am_uuid = UUID(account_manager_id)
+            conditions.append(Customer.account_manager_id == am_uuid)
+        except ValueError:
+            pass
+    if status:
+        conditions.append(User.status == status)
+
+    if conditions:
+        query = query.where(*conditions)
+
+    count_query = select(func.count()).select_from(Customer).outerjoin(User, User.id == Customer.user_id)
+    if conditions:
+        count_query = count_query.where(*conditions)
+    total = (await db.execute(count_query)).scalar()
+
+    query = query.order_by(Customer.created_at.desc()).offset(skip).limit(limit)
+    result = await db.execute(query)
+    customers = result.scalars().all()
+
+    out = []
+    for c in customers:
+        u = await db.get(User, c.user_id)
+        am_name = None
+        if c.account_manager_id:
+            r = await db.execute(select(Employee.full_name).where(Employee.id == c.account_manager_id))
+            am_name = r.scalar_one_or_none()
+        uae_r = await db.execute(select(UaeCustomerProfile).where(UaeCustomerProfile.customer_id == c.id))
+        uae = uae_r.scalar_one_or_none()
+        org_name = None
+        if u and u.organization_id:
+            org_r = await db.execute(select(Organization.name).where(Organization.id == u.organization_id))
+            org_name = org_r.scalar_one_or_none()
+        out.append({
+            "id": str(c.id),
+            "full_name": c.full_name,
+            "email": u.email if u else "",
+            "phone": u.phone if u else None,
+            "user_status": u.status if u else None,
+            "nationality": uae.nationality if uae else None,
+            "residency_status": uae.residency_status if uae else None,
+            "account_manager_id": str(c.account_manager_id) if c.account_manager_id else None,
+            "account_manager_name": am_name,
+            "organization_name": org_name,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+        })
+    return {"customers": out, "total": total, "skip": skip, "limit": limit}
+
+
+@router.get("/customers/{customer_id}")
+async def get_admin_customer(
+    customer_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("admin", "super_admin")),
+):
+    try:
+        cid = UUID(customer_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid customer ID.")
+    result = await db.execute(select(Customer).where(Customer.id == cid))
+    c = result.scalar_one_or_none()
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+
+    u = await db.get(User, c.user_id)
+    am_name = None
+    if c.account_manager_id:
+        r = await db.execute(select(Employee.full_name).where(Employee.id == c.account_manager_id))
+        am_name = r.scalar_one_or_none()
+    uae_r = await db.execute(select(UaeCustomerProfile).where(UaeCustomerProfile.customer_id == c.id))
+    uae = uae_r.scalar_one_or_none()
+
+    org_name = None
+    if u and u.organization_id:
+        org_r = await db.execute(select(Organization.name).where(Organization.id == u.organization_id))
+        org_name = org_r.scalar_one_or_none()
+
+    app_count = (await db.execute(select(func.count()).select_from(Application).where(Application.customer_id == c.id))).scalar()
+    ticket_count = (await db.execute(select(func.count()).select_from(Ticket).where(Ticket.customer_id == c.id))).scalar()
+    doc_count = (await db.execute(select(func.count()).select_from(Document).where(Document.customer_id == c.id))).scalar()
+
+    return {
+        "id": str(c.id),
+        "full_name": c.full_name,
+        "email": u.email if u else "",
+        "phone": u.phone if u else None,
+        "user_status": u.status if u else None,
+        "preferred_contact_method": c.preferred_contact_method,
+        "preferred_contact_time": c.preferred_contact_time,
+        "account_manager_id": str(c.account_manager_id) if c.account_manager_id else None,
+        "account_manager_name": am_name,
+        "organization_name": org_name,
+        "organization_id": str(u.organization_id) if u and u.organization_id else None,
+        "nationality": uae.nationality if uae else None,
+        "country_of_residence": uae.country_of_residence if uae else None,
+        "residency_status": uae.residency_status if uae else None,
+        "intended_business_activity": uae.intended_business_activity if uae else None,
+        "preferred_emirate": uae.preferred_emirate if uae else None,
+        "setup_type": uae.setup_type if uae else None,
+        "budget_range": uae.budget_range if uae else None,
+        "target_timeline": uae.target_timeline if uae else None,
+        "number_of_shareholders": uae.number_of_shareholders if uae else None,
+        "number_of_employees_planned": uae.number_of_employees_planned if uae else None,
+        "visa_required": uae.visa_required if uae else None,
+        "office_requirement": uae.office_requirement if uae else None,
+        "application_count": app_count,
+        "ticket_count": ticket_count,
+        "document_count": doc_count,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+    }
+
+
+@router.put("/customers/{customer_id}")
+async def update_admin_customer(
+    customer_id: str,
+    data: AdminCustomerUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("customers:manage")),
+):
+    try:
+        cid = UUID(customer_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid customer ID.")
+    result = await db.execute(select(Customer).where(Customer.id == cid))
+    c = result.scalar_one_or_none()
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+
+    if data.full_name is not None:
+        c.full_name = data.full_name
+    if data.preferred_contact_method is not None:
+        c.preferred_contact_method = data.preferred_contact_method
+    if data.preferred_contact_time is not None:
+        c.preferred_contact_time = data.preferred_contact_time
+    if data.account_manager_id is not None:
+        if data.account_manager_id == "" or data.account_manager_id == "null":
+            c.account_manager_id = None
+        else:
+            try:
+                am_uuid = UUID(data.account_manager_id)
+                r = await db.execute(select(Employee).where(Employee.id == am_uuid))
+                if not r.scalar_one_or_none():
+                    raise HTTPException(status_code=404, detail="Account manager not found.")
+                c.account_manager_id = am_uuid
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid account_manager_id.")
+
+    await db.commit()
+    return {"message": "Customer updated successfully"}
+
+
+@router.post("/organizations/{org_id}/suspend")
+async def suspend_organization(
+    org_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+    result = await db.execute(select(Organization).where(Organization.id == oid))
+    org = result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    if org.status == "suspended":
+        raise HTTPException(status_code=400, detail="Organization is already suspended.")
+    org.status = "suspended"
+    await db.commit()
+    return {"message": "Organization suspended", "status": org.status}
+
+
+@router.post("/organizations/{org_id}/reactivate")
+async def reactivate_organization(
+    org_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+    result = await db.execute(select(Organization).where(Organization.id == oid))
+    org = result.scalar_one_or_none()
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    if org.status != "suspended":
+        raise HTTPException(status_code=400, detail="Organization is not currently suspended.")
+    org.status = "active"
+    await db.commit()
+    return {"message": "Organization reactivated", "status": org.status}
