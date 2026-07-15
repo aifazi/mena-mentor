@@ -8,6 +8,7 @@ from typing import Optional
 from datetime import datetime, timedelta
 
 import hashlib
+import secrets
 
 from app.core.database import get_db
 from app.core.config import settings
@@ -25,10 +26,12 @@ from app.core.security import (
     user_token_data,
 )
 from app.models.user import User, RefreshToken
+from app.models.password_reset import PasswordResetToken
 
 from app.models.role import Role
 from app.core.limiter import limiter
 from app.core.csrf import generate_csrf_token
+from app.core.notifications import send_email
 
 router = APIRouter()
 
@@ -118,6 +121,85 @@ async def _store_refresh_token(db: AsyncSession, user_id: str, raw_token: str, f
     )
     db.add(rt)
     await db.flush()
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str
+
+
+@router.post("/forgot-password")
+async def forgot_password(data: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(User).where(User.email == data.email))
+    user = result.scalar_one_or_none()
+
+    if user:
+        raw_token = secrets.token_urlsafe(48)
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        reset = PasswordResetToken(
+            user_id=user.id,
+            token_hash=get_password_hash(token_hash),
+            expires_at=datetime.utcnow() + timedelta(minutes=30),
+        )
+        db.add(reset)
+        await db.flush()
+
+        reset_link = f"{settings.FRONTEND_URL}/reset-password?token={raw_token}"
+        await send_email(
+            to=user.email,
+            subject="Reset your password",
+            body=f"Use this link to reset your password: {reset_link}\n\nThis link expires in 30 minutes.",
+            html=(
+                "<p>Use the button below to reset your password. This link expires in 30 minutes.</p>"
+                f'<p style="text-align:center;margin:32px 0">'
+                f'<a href="{reset_link}" '
+                f'style="display:inline-block;padding:12px 32px;background-color:#0B6E7C;color:#fff;'
+                f'text-decoration:none;border-radius:4px;font-size:16px">Reset Password</a></p>'
+                f'<p style="color:#666;font-size:13px">Or copy this link: <br><code>{reset_link}</code></p>'
+            ),
+            db=db,
+        )
+
+    return {"message": "If an account with that email exists, a reset link has been sent."}
+
+
+@router.post("/reset-password")
+async def reset_password(data: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+    prehash = hashlib.sha256(data.token.encode()).hexdigest()
+    result = await db.execute(
+        select(PasswordResetToken).where(PasswordResetToken.used_at == None)
+    )
+    reset = None
+    for row in result.scalars().all():
+        if verify_password(prehash, row.token_hash):
+            reset = row
+            break
+
+    if not reset:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token.")
+
+    if reset.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="This reset link has expired.")
+
+    user_result = await db.execute(select(User).where(User.id == reset.user_id))
+    user = user_result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=400, detail="User not found.")
+
+    user.password_hash = get_password_hash(data.password)
+    reset.used_at = datetime.utcnow()
+
+    await db.execute(
+        RefreshToken.__table__.delete().where(RefreshToken.user_id == user.id)
+    )
+
+    await db.commit()
+
+    return {"message": "Password reset successfully. You can now sign in with your new password."}
 
 
 @router.post("/register", status_code=201)

@@ -19,6 +19,7 @@ from app.models.journey import CustomerMilestone, MILESTONES, compute_progress
 from app.models.newsletter import NewsletterSubscriber
 from app.models.organization import Organization, Module, OrganizationModule
 from app.models.leave import LeaveType, LeaveRequest
+from app.models.password_reset import PasswordResetToken
 from app.models.request import RequestType, CompanyRequest
 from app.models.form import FormDefinition, FormSubmission
 

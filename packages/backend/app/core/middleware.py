@@ -60,6 +60,8 @@ class CSRFMiddleware:
         "/api/v1/auth/register",
         "/api/v1/auth/refresh",
         "/api/v1/auth/csrf",
+        "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
         "/api/v1/auth/mfa/",
         "/api/v1/auth/email/",
         "/api/v1/newsletter/subscribe",
