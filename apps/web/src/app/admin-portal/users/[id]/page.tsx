@@ -98,7 +98,7 @@ export default function AdminUserProfilePage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('overview');
   const [editing, setEditing] = useState(false);
-  const isSuperAdmin = currentUser?.roles?.includes('super_admin');
+  const isSuperAdmin = currentUser?.roles?.includes('super_admin') ?? false;
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ['admin', 'user-profile', userId],
