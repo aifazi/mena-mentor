@@ -1,6 +1,6 @@
 from app.models.user import User
 from app.models.role import Role, user_roles
-from app.models.customer import Customer, BusinessProfile
+from app.models.customer import Customer
 from app.models.employee import Department, Designation, Employee
 from app.models.team import Team, team_members
 from app.models.lead import Lead, LeadNote
@@ -30,7 +30,6 @@ __all__ = [
     "Role",
     "user_roles",
     "Customer",
-    "BusinessProfile",
     "Department",
     "Designation",
     "Employee",

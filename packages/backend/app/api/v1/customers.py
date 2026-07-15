@@ -14,6 +14,7 @@ from app.models.employee import Employee
 from app.models.journey import CustomerMilestone, MILESTONES, compute_progress
 from app.models.lead import Lead
 from app.models.application import Application
+from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
 
 router = APIRouter()
 
@@ -50,13 +51,15 @@ async def list_customers(
         if c.account_manager_id:
             r = await db.execute(select(Employee.full_name).where(Employee.id == c.account_manager_id))
             am_name = r.scalar_one_or_none()
+        uae_r = await db.execute(select(UaeCustomerProfile).where(UaeCustomerProfile.customer_id == c.id))
+        uae = uae_r.scalar_one_or_none()
         out.append({
             "id": str(c.id),
             "full_name": c.full_name,
             "email": u.email if u else "",
             "phone": u.phone if u else None,
-            "nationality": c.nationality,
-            "residency_status": c.residency_status,
+            "nationality": uae.nationality if uae else None,
+            "residency_status": uae.residency_status if uae else None,
             "account_manager_id": str(c.account_manager_id) if c.account_manager_id else None,
             "account_manager_name": am_name,
             "created_at": c.created_at.isoformat() if c.created_at else None,
@@ -92,14 +95,16 @@ async def get_customer(
     if customer.account_manager_id:
         r = await db.execute(select(Employee.full_name).where(Employee.id == customer.account_manager_id))
         am_name = r.scalar_one_or_none()
+    uae_r = await db.execute(select(UaeCustomerProfile).where(UaeCustomerProfile.customer_id == customer.id))
+    uae = uae_r.scalar_one_or_none()
 
     return {
         "id": str(customer.id),
         "full_name": customer.full_name,
         "email": u.email if u else "",
         "phone": u.phone if u else None,
-        "nationality": customer.nationality,
-        "residency_status": customer.residency_status,
+        "nationality": uae.nationality if uae else None,
+        "residency_status": uae.residency_status if uae else None,
         "account_manager_id": str(customer.account_manager_id) if customer.account_manager_id else None,
         "account_manager_name": am_name,
         "created_at": customer.created_at.isoformat() if customer.created_at else None,

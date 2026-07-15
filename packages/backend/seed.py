@@ -7,7 +7,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.security import get_password_hash
 from app.models import (
     User, FreeZone, Service, ConsultantAvailability,
-    NotificationTemplate, Customer, BusinessProfile, Role, user_roles,
+    NotificationTemplate, Customer, Role, user_roles,
     Department, Designation, Employee, Organization, Module, OrganizationModule,
     LeaveType, RequestType, FormDefinition
 )
