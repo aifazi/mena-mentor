@@ -1121,6 +1121,21 @@ async def create_organization(
         settings={},
     )
     db.add(org)
+    await db.flush()
+
+    # Clone system roles as org-scoped editable copies
+    system_roles = await db.execute(select(Role).where(Role.is_system == True))
+    for sr in system_roles.scalars().all():
+        clone = Role(
+            name=sr.name,
+            display_name=sr.display_name,
+            description=sr.description,
+            permissions=sr.permissions,
+            is_system=False,
+            organization_id=org.id,
+        )
+        db.add(clone)
+
     await db.commit()
     await db.refresh(org)
 

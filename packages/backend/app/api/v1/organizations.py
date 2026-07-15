@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete as sa_delete
 from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 from typing import Optional, List
@@ -9,8 +9,10 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.core.security import require_permission, require_role, get_current_user
+from app.core.permissions import ALL_PERMISSIONS
 from app.models.user import User
 from app.models.organization import Organization, Module, OrganizationModule
+from app.models.role import Role, user_roles
 from app.models.employee import Employee
 from app.modules.registry import registry
 
@@ -276,3 +278,197 @@ async def get_organization_member(
         status=member.status,
         email_verified=member.email_verified,
     )
+
+
+# ── Role schemas ──────────────────────────────────
+
+
+class OrgRoleCreate(BaseModel):
+    name: str
+    display_name: str
+    description: Optional[str] = None
+    permissions: list[str] = []
+
+
+class OrgRoleUpdate(BaseModel):
+    display_name: Optional[str] = None
+    description: Optional[str] = None
+    permissions: Optional[list[str]] = None
+
+
+def _role_out(r: Role) -> dict:
+    return {
+        "id": str(r.id),
+        "name": r.name,
+        "display_name": r.display_name,
+        "description": r.description,
+        "permissions": r.permissions or [],
+        "is_system": r.is_system,
+        "organization_id": str(r.organization_id) if r.organization_id else None,
+        "created_at": r.created_at,
+        "updated_at": r.updated_at,
+    }
+
+
+@router.get("/roles")
+async def list_org_roles(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("roles:manage")),
+):
+    if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
+    result = await db.execute(
+        select(Role).where(
+            (Role.organization_id == current_user.organization_id) | (Role.is_system == True)
+        ).order_by(Role.is_system.desc(), Role.name)
+    )
+    return [_role_out(r) for r in result.scalars().all()]
+
+
+class MemberRolesRequest(BaseModel):
+    roles: list[str]
+
+
+@router.put("/members/{member_id}/roles")
+async def set_member_roles(
+    member_id: UUID,
+    data: MemberRolesRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("roles:manage")),
+):
+    if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
+
+    member_result = await db.execute(
+        select(User).options(selectinload(User.roles)).where(User.id == member_id, User.organization_id == current_user.organization_id)
+    )
+    member = member_result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found in this organization.")
+
+    role_result = await db.execute(
+        select(Role).where(
+            Role.name.in_(data.roles),
+            (Role.organization_id == current_user.organization_id) | (Role.is_system == True),
+        )
+    )
+    found = role_result.scalars().all()
+    found_names = {r.name for r in found}
+    missing = [n for n in data.roles if n not in found_names]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Unknown role(s): {', '.join(missing)}")
+
+    await db.execute(sa_delete(user_roles).where(user_roles.c.user_id == member.id))
+    for r in found:
+        await db.execute(user_roles.insert().values(user_id=member.id, role_id=r.id))
+
+    from app.models.user import PRIMARY_ROLE_ORDER
+    for r in PRIMARY_ROLE_ORDER:
+        if r in data.roles:
+            member.role = r
+            break
+    else:
+        member.role = data.roles[0] if data.roles else "customer"
+
+    await db.commit()
+    return {
+        "id": str(member.id),
+        "email": member.email,
+        "full_name": member.full_name,
+        "role": member.primary_role,
+        "roles": member.role_names,
+    }
+
+
+@router.post("/roles", status_code=status.HTTP_201_CREATED)
+async def create_org_role(
+    data: OrgRoleCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("roles:manage")),
+):
+    if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
+
+    name = data.name.strip().lower()
+    if not name:
+        raise HTTPException(status_code=400, detail="Role name is required.")
+
+    invalid = [p for p in data.permissions if p not in ALL_PERMISSIONS]
+    if invalid:
+        raise HTTPException(status_code=400, detail=f"Unknown permission(s): {', '.join(invalid)}")
+
+    existing = await db.execute(
+        select(Role).where(
+            Role.name == name,
+            (Role.organization_id == current_user.organization_id) | (Role.is_system == True),
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="A role with this name already exists in this organization.")
+
+    role = Role(
+        name=name,
+        display_name=data.display_name or name,
+        description=data.description,
+        permissions=data.permissions,
+        is_system=False,
+        organization_id=current_user.organization_id,
+    )
+    db.add(role)
+    await db.commit()
+    await db.refresh(role)
+    return _role_out(role)
+
+
+@router.put("/roles/{role_id}")
+async def update_org_role(
+    role_id: UUID,
+    data: OrgRoleUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("roles:manage")),
+):
+    if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
+
+    result = await db.execute(
+        select(Role).where(Role.id == role_id, Role.organization_id == current_user.organization_id)
+    )
+    role = result.scalar_one_or_none()
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found or not editable.")
+
+    if data.display_name is not None:
+        role.display_name = data.display_name
+    if data.description is not None:
+        role.description = data.description
+    if data.permissions is not None:
+        invalid = [p for p in data.permissions if p not in ALL_PERMISSIONS]
+        if invalid:
+            raise HTTPException(status_code=400, detail=f"Unknown permission(s): {', '.join(invalid)}")
+        role.permissions = data.permissions
+
+    await db.commit()
+    await db.refresh(role)
+    return _role_out(role)
+
+
+@router.delete("/roles/{role_id}")
+async def delete_org_role(
+    role_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("roles:manage")),
+):
+    if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
+
+    result = await db.execute(
+        select(Role).where(Role.id == role_id, Role.organization_id == current_user.organization_id)
+    )
+    role = result.scalar_one_or_none()
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found or not deletable.")
+
+    await db.execute(sa_delete(user_roles).where(user_roles.c.role_id == role.id))
+    await db.delete(role)
+    await db.commit()
+    return {"message": "Role deleted."}
