@@ -13,7 +13,7 @@ from sqlalchemy import select, delete
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_role, require_permission, get_password_hash, verify_password
+from app.core.security import require_role, require_permission, get_password_hash, verify_password, create_access_token, user_token_data
 from app.core.config import settings
 from app.core.notifications import send_email
 from app.core.permissions import DEFAULT_ROLES, ALL_PERMISSIONS
@@ -880,6 +880,55 @@ async def delete_role(
     await db.delete(role)
     await db.commit()
     return {"message": "Role deleted."}
+
+
+# ── Impersonation ──────────────────────────────────────
+#
+# Super-admin-only: generates a short-lived access token to
+# "log in as" another user for support/debugging purposes.
+# Fully audit-logged; the frontend should show a banner while
+# impersonating.
+
+
+@router.post("/users/{user_id}/impersonate")
+async def impersonate_user(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    result = await db.execute(
+        select(User).options(selectinload(User.roles)).where(User.id == user_id)
+    )
+    target = result.scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    token = create_access_token(
+        data=user_token_data(target),
+        expires_delta=timedelta(minutes=15),
+    )
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="impersonate",
+        resource_type="user",
+        resource_id=str(user_id),
+        details=f"Super-admin {current_user.email} impersonated {target.email}",
+    ))
+    await db.commit()
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": 900,
+        "user": {
+            "id": str(target.id),
+            "email": target.email,
+            "full_name": target.full_name,
+            "role": target.primary_role,
+            "roles": target.role_names,
+        },
+    }
 
 
 # ── Mock Data management ─────────────────────────────────

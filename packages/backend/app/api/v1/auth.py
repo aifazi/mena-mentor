@@ -30,6 +30,7 @@ from app.models.password_reset import PasswordResetToken
 from app.models.audit import AuditLog
 
 from app.models.role import Role
+from app.models.organization import Organization
 from app.core.limiter import limiter
 from app.core.csrf import generate_csrf_token
 from app.core.notifications import send_email
@@ -338,6 +339,21 @@ async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends
 
     user.failed_login_attempts = 0
     user.locked_until = None
+
+    org_slug = request.headers.get("x-org-slug")
+    if org_slug:
+        org_result = await db.execute(
+            select(Organization).where(Organization.slug == org_slug)
+        )
+        org = org_result.scalar_one_or_none()
+        if org and user.organization_id and user.organization_id != org.id:
+            if "super_admin" not in user.role_names:
+                await _log_auth_event(db, str(user.id), "login_org_mismatch",
+                                      f"Tried to log into org '{org_slug}' but belongs to '{user.organization_id}'", ip)
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You do not have access to this organization.",
+                )
 
     if user.status != "active":
         await _log_auth_event(db, str(user.id), "login_blocked", "Account inactive", ip)
