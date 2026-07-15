@@ -12,6 +12,7 @@ from app.api.v1 import auth, account, customers, applications, documents, appoin
 from app.api.v1 import requests as company_requests
 from app.api.v1 import forms
 from app.api.v1 import customization
+from app.api.v1 import accounting
 
 
 @asynccontextmanager
@@ -80,6 +81,7 @@ app.include_router(company_requests.router, prefix="/api/v1/requests", tags=["Co
 app.include_router(forms.router, prefix="/api/v1/forms", tags=["Form Builder"])
 app.include_router(oauth.router, prefix="/api/v1/auth", tags=["OAuth"])
 app.include_router(customization.router, prefix="/api/v1/admin", tags=["Customization"])
+app.include_router(accounting.router, prefix="/api/v1/accounting", tags=["Accounting"])
 
 
 @app.get("/health")

@@ -25,6 +25,7 @@ from app.models.mfa_backup_code import MfaBackupCode
 from app.models.request import RequestType, CompanyRequest
 from app.models.form import FormDefinition, FormSubmission
 from app.models.customization import CustomFieldDefinition, CustomFieldValue, PipelineStage
+from app.models.accounting import ChartOfAccount, JournalEntry, JournalEntryLine, FiscalPeriod, Currency, ExchangeRate, Vendor, Bill, BillLineItem, VendorPayment, InvoiceLineItem
 
 __all__ = [
     "User",
@@ -76,4 +77,15 @@ __all__ = [
     "CustomFieldDefinition",
     "CustomFieldValue",
     "PipelineStage",
+    "ChartOfAccount",
+    "JournalEntry",
+    "JournalEntryLine",
+    "FiscalPeriod",
+    "Currency",
+    "ExchangeRate",
+    "Vendor",
+    "Bill",
+    "BillLineItem",
+    "VendorPayment",
+    "InvoiceLineItem",
 ]
