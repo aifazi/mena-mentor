@@ -374,7 +374,13 @@ async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends
 
     await _log_auth_event(db, str(user.id), "login_success", "", ip)
 
-    access_token = create_access_token(data=user_token_data(user))
+    if "super_admin" in user.role_names:
+        access_token = create_access_token(
+            data=user_token_data(user),
+            expires_delta=timedelta(minutes=settings.SUPER_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES),
+        )
+    else:
+        access_token = create_access_token(data=user_token_data(user))
     refresh_delta = timedelta(days=30) if data.remember_me else None
     refresh_max_age = 30 * 86400 if data.remember_me else None
     refresh_token = create_refresh_token(data={"sub": str(user.id)}, expires_delta=refresh_delta)

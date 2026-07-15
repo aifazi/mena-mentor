@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "your-secret-key-min-32-characters-long"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    SUPER_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 5
+
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    MICROSOFT_CLIENT_ID: str = ""
+    MICROSOFT_CLIENT_SECRET: str = ""
+    OAUTH_REDIRECT_BASE_URL: str = "http://localhost:8001"
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     
     # Storage (S3)

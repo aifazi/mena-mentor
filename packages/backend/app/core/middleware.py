@@ -68,6 +68,7 @@ class CSRFMiddleware:
         "/api/v1/newsletter/subscribe",
         "/api/v1/newsletter/unsubscribe",
         "/api/v1/wizard/",
+        "/api/v1/auth/oauth/",
         "/health",
     }
 

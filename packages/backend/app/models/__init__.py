@@ -18,6 +18,7 @@ from app.models.ticket import Ticket, TicketMessage
 from app.models.journey import CustomerMilestone, MILESTONES, compute_progress
 from app.models.newsletter import NewsletterSubscriber
 from app.models.organization import Organization, Module, OrganizationModule
+from app.models.oauth import OAuthIdentity
 from app.models.leave import LeaveType, LeaveRequest
 from app.models.password_reset import PasswordResetToken
 from app.models.mfa_backup_code import MfaBackupCode
@@ -71,4 +72,5 @@ __all__ = [
     "CompanyRequest",
     "FormDefinition",
     "FormSubmission",
+    "OAuthIdentity",
 ]

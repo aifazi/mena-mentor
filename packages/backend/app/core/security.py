@@ -181,6 +181,12 @@ def require_role(*roles):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions",
             )
+        if "super_admin" in roles and "super_admin" in current_user.role_names:
+            if not current_user.mfa_enabled:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Super-admin accounts must have MFA enabled. Please enable MFA from your account settings.",
+                )
         return current_user
     return role_checker
 
