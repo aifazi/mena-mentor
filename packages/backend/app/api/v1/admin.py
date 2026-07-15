@@ -278,19 +278,20 @@ async def create_user(
                 detail="A user with this phone number already exists.",
             )
 
-    raw_password = data.password or secrets.token_urlsafe(12)
+    placeholder = secrets.token_urlsafe(32)
     roles = await _resolve_roles(db, data.roles)
     primary = _primary_from_names(data.roles)
 
     user = User(
         email=data.email,
-        password_hash=get_password_hash(raw_password),
+        password_hash=get_password_hash(placeholder),
         full_name=data.full_name,
         username=data.username.strip().lower() if data.username else None,
         phone=data.phone.strip() if data.phone else None,
         role=primary,
         status=data.status,
         email_verified=False,
+        email_verification_token=None,
     )
     db.add(user)
     await db.flush()
@@ -304,26 +305,29 @@ async def create_user(
         db.add(Customer(user_id=user.id, full_name=data.full_name))
 
     if data.send_verification:
-        token = secrets.token_urlsafe(32)
-        user.email_verification_token = get_password_hash(token)
-        verify_url = f"{settings.FRONTEND_URL}/verify-email?token={token}"
+        raw_token = secrets.token_urlsafe(32)
+        prehash = hashlib.sha256(raw_token.encode()).hexdigest()
+        user.email_verification_token = get_password_hash(prehash)
+        invite_url = f"{settings.FRONTEND_URL}/accept-invite?token={raw_token}&email={user.email}"
         body = (
             f"Hello {user.full_name},\n\n"
-            f"An administrator created a MENA MENTOR account for you.\n\n"
-            f"Please verify your email address to activate it:\n{verify_url}\n\n"
-            f"Your temporary password: {raw_password}\n\n"
-            f"You can sign in at http://localhost:3001/login"
+            f"An administrator created an account for you.\n\n"
+            f"Please set your password to activate your account:\n{invite_url}\n\n"
+            f"This link expires in 7 days."
         )
         html = (
             f"<p>Hello {user.full_name},</p>"
-            f"<p>An administrator created a MENA MENTOR account for you.</p>"
-            f"<p>Please <a href=\"{verify_url}\">verify your email address</a> to activate it.</p>"
-            f"<p>Your temporary password: <strong>{raw_password}</strong></p>"
-            f"<p>You can sign in at <a href=\"http://localhost:3001/login\">http://localhost:3001/login</a>.</p>"
+            f"<p>An administrator created an account for you.</p>"
+            f'<p style="text-align:center;margin:32px 0">'
+            f'<a href="{invite_url}" '
+            f'style="display:inline-block;padding:12px 32px;background-color:#0B6E7C;color:#fff;'
+            f'text-decoration:none;border-radius:4px;font-size:16px">Set Password & Activate</a></p>'
+            f'<p style="color:#666;font-size:13px">Or copy this link: <br><code>{invite_url}</code></p>'
+            f"<p>This link expires in 7 days.</p>"
         )
         await send_email(
             user.email,
-            "Verify your MENA MENTOR account",
+            "Set your password to activate your account",
             body,
             html,
             category="verification",

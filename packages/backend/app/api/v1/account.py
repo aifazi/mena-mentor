@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta
 import secrets
+import hashlib
 
 import pyotp
 
@@ -25,6 +26,8 @@ from app.core.security import (
     require_role,
 )
 from app.models.user import User, RefreshToken
+from app.models.mfa_backup_code import MfaBackupCode
+from app.models.audit import AuditLog
 from app.models.role import Role, user_roles
 from app.models.ticket import Ticket, TicketMessage
 from app.models.application import Application
@@ -194,6 +197,36 @@ async def update_profile(
     return {k: getattr(current_user, k) for k in ("id", "email", "full_name", "username", "phone", "avatar_url", "role", "status")}
 
 
+async def _log_auth_event(
+    db: AsyncSession,
+    user_id: str,
+    action: str,
+    detail: str = "",
+) -> None:
+    db.add(AuditLog(
+        user_id=user_id,
+        action=action,
+        entity_type="auth",
+        entity_id=user_id,
+        new_values=detail,
+    ))
+    await db.flush()
+
+
+def _generate_backup_codes(count: int = 8) -> list[str]:
+    return [secrets.token_hex(4).upper() for _ in range(count)]
+
+
+async def _store_backup_codes(db: AsyncSession, user_id: UUID, codes: list[str]) -> None:
+    prehash = [hashlib.sha256(c.encode()).hexdigest() for c in codes]
+    for ph in prehash:
+        db.add(MfaBackupCode(
+            user_id=user_id,
+            code_hash=get_password_hash(ph),
+        ))
+    await db.flush()
+
+
 # ── MFA ──────────────────────────────────────────
 
 @router.post("/mfa/setup")
@@ -239,13 +272,22 @@ async def verify_mfa(
             detail="Invalid verification code.",
         )
     current_user.mfa_enabled = True
-    return {"message": "MFA enabled successfully"}
+
+    backup_codes = _generate_backup_codes()
+    await _store_backup_codes(db, current_user.id, backup_codes)
+    await _log_auth_event(db, str(current_user.id), "mfa_enabled", "MFA enabled with backup codes")
+
+    return {
+        "message": "MFA enabled successfully",
+        "backup_codes": backup_codes,
+    }
 
 
 @router.post("/mfa/disable")
 async def disable_mfa(
     data: DisableMFARequest,
     current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     if not current_user.mfa_enabled:
         raise HTTPException(
@@ -259,10 +301,35 @@ async def disable_mfa(
         )
     current_user.mfa_enabled = False
     current_user.mfa_secret = None
+
+    result = await db.execute(
+        select(MfaBackupCode).where(MfaBackupCode.user_id == current_user.id)
+    )
+    for code in result.scalars().all():
+        await db.delete(code)
+    await _log_auth_event(db, str(current_user.id), "mfa_disabled", "MFA disabled")
+    await db.commit()
+
     return {"message": "MFA disabled successfully"}
 
 
 # ── MFA Login Challenge ─────────────────────────
+
+async def _verify_backup_code(db: AsyncSession, user_id: UUID, code: str) -> bool:
+    prehash = hashlib.sha256(code.encode()).hexdigest()
+    result = await db.execute(
+        select(MfaBackupCode).where(
+            MfaBackupCode.user_id == user_id,
+            MfaBackupCode.used_at == None,
+        )
+    )
+    for row in result.scalars().all():
+        if verify_password(prehash, row.code_hash):
+            row.used_at = datetime.utcnow()
+            await db.flush()
+            return True
+    return False
+
 
 @router.post("/mfa/challenge")
 async def mfa_challenge(
@@ -285,12 +352,19 @@ async def mfa_challenge(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="MFA not configured for this account.",
         )
+
     totp = pyotp.TOTP(user.mfa_secret)
-    if not totp.verify(data.code, valid_window=1):
+    is_valid_totp = totp.verify(data.code, valid_window=1)
+    is_valid_backup = False
+    if not is_valid_totp:
+        is_valid_backup = await _verify_backup_code(db, user.id, data.code)
+
+    if not is_valid_totp and not is_valid_backup:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication code.",
         )
+
     user.last_login = datetime.utcnow()
     access_token = create_access_token(data=user_token_data(user))
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
@@ -309,6 +383,48 @@ async def mfa_challenge(
     set_auth_cookies(resp, access_token, refresh_token)
     set_csrf_cookie(resp, csrf_token_val)
     return resp
+
+
+@router.get("/mfa/backup-codes")
+async def get_backup_codes(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(MfaBackupCode).where(
+            MfaBackupCode.user_id == current_user.id,
+        ).order_by(MfaBackupCode.created_at.desc())
+    )
+    codes = result.scalars().all()
+    total = len(codes)
+    used = sum(1 for c in codes if c.used_at is not None)
+    remaining = total - used
+    return {
+        "total": total,
+        "used": used,
+        "remaining": remaining,
+    }
+
+
+@router.post("/mfa/backup-codes/regenerate")
+async def regenerate_backup_codes(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(MfaBackupCode).where(MfaBackupCode.user_id == current_user.id)
+    )
+    for code in result.scalars().all():
+        await db.delete(code)
+
+    backup_codes = _generate_backup_codes()
+    await _store_backup_codes(db, current_user.id, backup_codes)
+    await _log_auth_event(db, str(current_user.id), "mfa_backup_codes_regenerated", "Backup codes regenerated")
+
+    return {
+        "message": "Backup codes regenerated successfully.",
+        "backup_codes": backup_codes,
+    }
 
 
 # ── Email Verification ───────────────────────────

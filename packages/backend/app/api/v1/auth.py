@@ -27,6 +27,7 @@ from app.core.security import (
 )
 from app.models.user import User, RefreshToken
 from app.models.password_reset import PasswordResetToken
+from app.models.audit import AuditLog
 
 from app.models.role import Role
 from app.core.limiter import limiter
@@ -72,6 +73,24 @@ class UserOut(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: Optional[str] = None
+
+
+async def _log_auth_event(
+    db: AsyncSession,
+    user_id: str,
+    action: str,
+    detail: str = "",
+    ip_address: Optional[str] = None,
+) -> None:
+    db.add(AuditLog(
+        user_id=user_id,
+        action=action,
+        entity_type="auth",
+        entity_id=user_id,
+        new_values=detail,
+        ip_address=ip_address,
+    ))
+    await db.flush()
 
 
 def _user_out(user: User) -> UserOut:
@@ -129,6 +148,12 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
+    password: str
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    email: str
     password: str
 
 
@@ -191,15 +216,41 @@ async def reset_password(data: ResetPasswordRequest, db: AsyncSession = Depends(
         raise HTTPException(status_code=400, detail="User not found.")
 
     user.password_hash = get_password_hash(data.password)
+    user.failed_login_attempts = 0
+    user.locked_until = None
     reset.used_at = datetime.utcnow()
 
     await db.execute(
         RefreshToken.__table__.delete().where(RefreshToken.user_id == user.id)
     )
 
+    await _log_auth_event(db, str(user.id), "password_reset", "Password reset completed")
     await db.commit()
 
     return {"message": "Password reset successfully. You can now sign in with your new password."}
+
+
+@router.post("/accept-invite")
+async def accept_invite(data: AcceptInviteRequest, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(User).where(User.email == data.email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid invite link.")
+
+    if not user.email_verification_token:
+        raise HTTPException(status_code=400, detail="This invite has already been used.")
+
+    prehash = hashlib.sha256(data.token.encode()).hexdigest()
+    if not verify_password(prehash, user.email_verification_token):
+        raise HTTPException(status_code=400, detail="Invalid invite link.")
+
+    user.password_hash = get_password_hash(data.password)
+    user.email_verified = True
+    user.email_verification_token = None
+    await _log_auth_event(db, str(user.id), "invite_accepted", "Account activated via invite")
+    await db.commit()
+
+    return {"message": "Account activated successfully. You can now sign in."}
 
 
 @router.post("/register", status_code=201)
@@ -256,19 +307,40 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
 @router.post("/login")
 @limiter.limit("5/minute")
 async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends(get_db)):
+    ip = request.client.host if request.client else None
     result = await db.execute(
         select(User).options(selectinload(User.roles), selectinload(User.organization))
         .where((User.email == data.email) | (User.username == data.email))
     )
     user = result.scalar_one_or_none()
 
+    if user:
+        if user.locked_until and user.locked_until > datetime.utcnow():
+            remaining = int((user.locked_until - datetime.utcnow()).total_seconds())
+            await _log_auth_event(db, str(user.id), "login_locked", f"Locked for {remaining}s", ip)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Account is locked. Try again in {remaining} seconds.",
+            )
+
     if not user or not verify_password(data.password, user.password_hash):
+        if user:
+            user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+            if user.failed_login_attempts >= 5:
+                backoff = 5 * (2 ** (user.failed_login_attempts - 5))
+                user.locked_until = datetime.utcnow() + timedelta(minutes=backoff)
+            await _log_auth_event(db, str(user.id), "login_failed", f"Attempt {user.failed_login_attempts}", ip)
+            await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Check your email/username and password and try again.",
         )
 
+    user.failed_login_attempts = 0
+    user.locked_until = None
+
     if user.status != "active":
+        await _log_auth_event(db, str(user.id), "login_blocked", "Account inactive", ip)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account has been deactivated. Please contact support.",
@@ -277,11 +349,14 @@ async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends
     user.last_login = datetime.utcnow()
 
     if user.mfa_enabled:
+        await _log_auth_event(db, str(user.id), "login_mfa_challenge", "MFA required", ip)
         mfa_token = create_mfa_token(data={"sub": str(user.id)})
         return JSONResponse(
             content={"mfa_required": True, "mfa_token": mfa_token},
             status_code=status.HTTP_200_OK,
         )
+
+    await _log_auth_event(db, str(user.id), "login_success", "", ip)
 
     access_token = create_access_token(data=user_token_data(user))
     refresh_delta = timedelta(days=30) if data.remember_me else None
