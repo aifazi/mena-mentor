@@ -92,6 +92,8 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [manageUser, setManageUser] = useState<User | null>(null);
+  const [editUser, setEditUser] = useState<User | null>(null);
+  const [editForm, setEditForm] = useState({ full_name: '', email: '', phone: '', status: 'active' });
   const [assignOrgUser, setAssignOrgUser] = useState<User | null>(null);
   const [selectedOrgId, setSelectedOrgId] = useState<string>('');
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
@@ -145,6 +147,15 @@ export default function AdminUsersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       setAssignOrgUser(null);
+    },
+  });
+
+  const editMutation = useMutation({
+    mutationFn: ({ userId, data }: { userId: string; data: any }) =>
+      api.put(`/admin/users/${userId}/profile`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      setEditUser(null);
     },
   });
 
@@ -350,6 +361,22 @@ export default function AdminUsersPage() {
                             Org
                           </button>
                         )}
+                        {isAdmin && (
+                          <button
+                            onClick={() => {
+                              setEditUser(u);
+                              setEditForm({
+                                full_name: u.full_name || '',
+                                email: u.email || '',
+                                phone: '',
+                                status: u.status || 'active',
+                              });
+                            }}
+                            className="inline-flex items-center justify-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors"
+                          >
+                            Edit
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -542,6 +569,82 @@ export default function AdminUsersPage() {
               className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {assignOrgMutation.isPending ? '...' : 'Save'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit User */}
+      <Dialog open={!!editUser} onOpenChange={(o) => !o && setEditUser(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit User — {editUser?.full_name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Full Name</label>
+              <input
+                type="text"
+                value={editForm.full_name}
+                onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Email</label>
+              <input
+                type="email"
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Phone</label>
+              <input
+                type="text"
+                value={editForm.phone}
+                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1">Status</label>
+              <Select value={editForm.status} onValueChange={(v) => setEditForm({ ...editForm, status: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent portal={false}>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <button
+              onClick={() => setEditUser(null)}
+              className="corner-cut inline-flex items-center justify-center border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() =>
+                editUser &&
+                editMutation.mutate({
+                  userId: editUser.id,
+                  data: {
+                    full_name: editForm.full_name,
+                    email: editForm.email,
+                    phone: editForm.phone || null,
+                    status: editForm.status,
+                  },
+                })
+              }
+              disabled={!editForm.full_name || !editForm.email || editMutation.isPending}
+              className="corner-cut inline-flex items-center justify-center bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {editMutation.isPending ? '...' : 'Save'}
             </button>
           </DialogFooter>
         </DialogContent>

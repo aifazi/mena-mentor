@@ -1179,6 +1179,7 @@ async def create_organization(
 
 class AdminOrganizationUpdate(BaseModel):
     name: Optional[str] = None
+    slug: Optional[str] = None
     logo_url: Optional[str] = None
     settings: Optional[dict] = None
     status: Optional[str] = None
@@ -1204,6 +1205,13 @@ async def update_organization(
 
     if data.name is not None:
         org.name = data.name.strip()
+    if data.slug is not None:
+        slug = data.slug.strip().lower().replace(" ", "-")
+        if slug != org.slug:
+            existing = await db.execute(select(Organization).where(Organization.slug == slug, Organization.id != org_uuid))
+            if existing.scalar_one_or_none():
+                raise HTTPException(status_code=409, detail="An organization with this slug already exists.")
+        org.slug = slug
     if data.logo_url is not None:
         org.logo_url = data.logo_url
     if data.settings is not None:
