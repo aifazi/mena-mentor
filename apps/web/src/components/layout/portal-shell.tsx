@@ -1,12 +1,13 @@
-'use client';
+ 'use client';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '@/stores/auth-store';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
+import { useModuleNav, type ModuleData } from '@/hooks/use-module-nav';
 
 const NAV_KEY_BY_HREF: Record<string, string> = {
   '/admin-portal': 'dashboard',
@@ -350,18 +351,28 @@ const ROLE_META: Record<
   },
 };
 
-const GROUP_LABELS: Record<string, string> = {
-  OVERVIEW: 'Overview',
-  SALES: 'Sales',
-  PEOPLE: 'People',
-  MANAGEMENT: 'Management',
-  COMMUNICATION: 'Communication',
-  OPERATIONS: 'Operations',
-  MAIN: 'Main',
-  BUSINESS: 'Business',
-  SUPPORT: 'Support',
-  ACCOUNT: 'Account',
-};
+  const GROUP_LABELS: Record<string, string> = {
+    overview: 'Overview',
+    OVERVIEW: 'Overview',
+    sales: 'Sales',
+    SALES: 'Sales',
+    people: 'People',
+    PEOPLE: 'People',
+    management: 'Management',
+    MANAGEMENT: 'Management',
+    communication: 'Communication',
+    COMMUNICATION: 'Communication',
+    operations: 'Operations',
+    OPERATIONS: 'Operations',
+    main: 'Main',
+    MAIN: 'Main',
+    business: 'Business',
+    BUSINESS: 'Business',
+    support: 'Support',
+    SUPPORT: 'Support',
+    account: 'Account',
+    ACCOUNT: 'Account',
+  };
 
 /** Resolve which nav set + label to show, primarily from the user's
  * actual role. The `portal` prop is only used as a fallback for
@@ -417,6 +428,8 @@ export function PortalShell({ children, portal }: PortalShellProps) {
     setSidebarOpen(false);
   }, [pathname]);
 
+  const { modules, loading: modulesLoading, getNavForPortal } = useModuleNav();
+
   const role = user?.role?.toLowerCase() ?? 'user';
   const meta = ROLE_META[role] || ROLE_META.user;
   const initials = user?.full_name
@@ -431,15 +444,24 @@ export function PortalShell({ children, portal }: PortalShellProps) {
   const resolved = user?.roles?.length
     ? resolvePortalFromRoles(user.roles)
     : resolvePortal(role, portal);
+  const portalPrefix =
+    resolved === 'admin' ? 'admin-portal' : resolved === 'user' ? 'user' : 'portal';
+
   const NAV_BY_PORTAL: Record<typeof resolved, { nav: NavLink[]; label: string }> = {
     admin: { nav: ADMIN_NAV, label: t.portal.portals.admin },
     consultant: { nav: CONSULTANT_NAV, label: t.portal.portals.consultant },
     customer: { nav: CUSTOMER_NAV, label: t.portal.portals.customer },
     user: { nav: USER_NAV, label: t.portal.portals.user },
   };
-  const { nav: navItems, label: portalLabel } = NAV_BY_PORTAL[resolved];
+  const { nav: fallbackNav, label: portalLabel } = NAV_BY_PORTAL[resolved];
+
+  const moduleNav = useMemo(() => {
+    if (modules.length === 0) return null;
+    return getNavForPortal(portalPrefix);
+  }, [modules, portalPrefix, getNavForPortal]);
 
   const userPerms = user?.permissions ?? [];
+  const navItems = moduleNav ?? fallbackNav;
   const visibleNav = navItems.filter(
     (item) => !item.permission || userPerms.includes(item.permission)
   );
