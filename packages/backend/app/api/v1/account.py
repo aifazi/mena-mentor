@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 from typing import Optional
+from uuid import UUID
 from datetime import datetime, timedelta
 import secrets
 import hashlib
