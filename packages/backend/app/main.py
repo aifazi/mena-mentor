@@ -11,6 +11,7 @@ from app.core.limiter import limiter
 from app.api.v1 import auth, account, customers, applications, documents, appointments, messages, leads, tasks, services, wizard, notifications, admin, reports, email_log, newsletter, employees, teams, tickets, organizations, leaves, oauth
 from app.api.v1 import requests as company_requests
 from app.api.v1 import forms
+from app.api.v1 import customization
 
 
 @asynccontextmanager
@@ -78,6 +79,7 @@ app.include_router(leaves.router, prefix="/api/v1/leaves", tags=["Leave Manageme
 app.include_router(company_requests.router, prefix="/api/v1/requests", tags=["Company Requests"])
 app.include_router(forms.router, prefix="/api/v1/forms", tags=["Form Builder"])
 app.include_router(oauth.router, prefix="/api/v1/auth", tags=["OAuth"])
+app.include_router(customization.router, prefix="/api/v1/admin", tags=["Customization"])
 
 
 @app.get("/health")

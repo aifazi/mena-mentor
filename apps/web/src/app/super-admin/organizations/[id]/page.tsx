@@ -41,7 +41,18 @@ interface Usage {
   last_activity: string | null;
 }
 
-type Tab = 'overview' | 'members' | 'modules';
+interface Branding {
+  logo_url?: string | null;
+  primary_color?: string | null;
+  secondary_color?: string | null;
+  accent_color?: string | null;
+  email_sender_name?: string | null;
+  custom_domain?: string | null;
+  favicon_url?: string | null;
+  company_name?: string | null;
+}
+
+type Tab = 'overview' | 'members' | 'modules' | 'branding';
 
 export default function OrgDetailPage() {
   const params = useParams();
@@ -53,6 +64,8 @@ export default function OrgDetailPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [modules, setModules] = useState<OrgModule[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [branding, setBranding] = useState<Branding | null>(null);
+  const [savingBranding, setSavingBranding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('overview');
   const [editing, setEditing] = useState(false);
@@ -71,6 +84,7 @@ export default function OrgDetailPage() {
       api.get(`/admin/organizations/${id}/members`).then((res) => setMembers(res.data)).catch(() => {}),
       api.get(`/admin/organizations/${id}/modules`).then((res) => setModules(res.data)).catch(() => {}),
       api.get(`/admin/organizations/${id}/usage`).then((res) => setUsage(res.data)).catch(() => {}),
+      api.get(`/admin/organizations/${id}/branding`).then((res) => setBranding(res.data)).catch(() => {}),
     ]).finally(() => setLoading(false));
   };
 
@@ -129,6 +143,7 @@ export default function OrgDetailPage() {
     { key: 'overview', label: 'Overview' },
     { key: 'members', label: `${to.members} (${members.length})` },
     { key: 'modules', label: `${to.modules} (${modules.length})` },
+    { key: 'branding', label: 'Branding' },
   ];
 
   return (
@@ -300,6 +315,76 @@ export default function OrgDetailPage() {
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'branding' && (
+        <div className="rounded-xl border border-border bg-card p-5">
+          <h3 className="font-semibold text-sm mb-4">Branding Settings</h3>
+          {branding === null ? (
+            <div className="text-center text-muted-foreground py-8">Loading...</div>
+          ) : (
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingBranding(true);
+              try {
+                await api.put(`/admin/organizations/${id}/branding`, branding);
+                alert('Branding updated.');
+              } catch {}
+              setSavingBranding(false);
+            }} className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Company Name</label>
+                  <input type="text" value={branding.company_name || ''} onChange={(e) => setBranding({ ...branding, company_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Email Sender Name</label>
+                  <input type="text" value={branding.email_sender_name || ''} onChange={(e) => setBranding({ ...branding, email_sender_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Custom Domain</label>
+                  <input type="text" value={branding.custom_domain || ''} onChange={(e) => setBranding({ ...branding, custom_domain: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm" placeholder="e.g. portal.mycompany.com" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Logo URL</label>
+                  <input type="text" value={branding.logo_url || ''} onChange={(e) => setBranding({ ...branding, logo_url: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Favicon URL</label>
+                  <input type="text" value={branding.favicon_url || ''} onChange={(e) => setBranding({ ...branding, favicon_url: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm" />
+                </div>
+              </div>
+              <div className="grid md:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Primary Color</label>
+                  <div className="flex gap-2">
+                    <input type="color" value={branding.primary_color || '#0B6E7C'} onChange={(e) => setBranding({ ...branding, primary_color: e.target.value })} className="w-10 h-9 rounded-lg border border-border cursor-pointer" />
+                    <input type="text" value={branding.primary_color || ''} onChange={(e) => setBranding({ ...branding, primary_color: e.target.value })} className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm font-mono" />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Secondary Color</label>
+                  <div className="flex gap-2">
+                    <input type="color" value={branding.secondary_color || '#6B7280'} onChange={(e) => setBranding({ ...branding, secondary_color: e.target.value })} className="w-10 h-9 rounded-lg border border-border cursor-pointer" />
+                    <input type="text" value={branding.secondary_color || ''} onChange={(e) => setBranding({ ...branding, secondary_color: e.target.value })} className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm font-mono" />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1 block">Accent Color</label>
+                  <div className="flex gap-2">
+                    <input type="color" value={branding.accent_color || '#F59E0B'} onChange={(e) => setBranding({ ...branding, accent_color: e.target.value })} className="w-10 h-9 rounded-lg border border-border cursor-pointer" />
+                    <input type="text" value={branding.accent_color || ''} onChange={(e) => setBranding({ ...branding, accent_color: e.target.value })} className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm font-mono" />
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end pt-2">
+                <button type="submit" disabled={savingBranding} className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 disabled:opacity-50">
+                  {savingBranding ? 'Saving...' : 'Save Branding'}
+                </button>
+              </div>
+            </form>
           )}
         </div>
       )}

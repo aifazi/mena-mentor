@@ -12,6 +12,8 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
   const tabs = [
     { href: '/super-admin', label: ts.nav.dashboard },
     { href: '/super-admin/organizations', label: ts.nav.organizations },
+    { href: '/super-admin/custom-fields', label: 'Custom Fields' },
+    { href: '/super-admin/pipeline-stages', label: 'Pipeline Stages' },
   ];
 
   return (

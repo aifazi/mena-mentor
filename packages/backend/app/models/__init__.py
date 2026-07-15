@@ -24,6 +24,7 @@ from app.models.password_reset import PasswordResetToken
 from app.models.mfa_backup_code import MfaBackupCode
 from app.models.request import RequestType, CompanyRequest
 from app.models.form import FormDefinition, FormSubmission
+from app.models.customization import CustomFieldDefinition, CustomFieldValue, PipelineStage
 
 __all__ = [
     "User",
@@ -72,4 +73,7 @@ __all__ = [
     "FormDefinition",
     "FormSubmission",
     "OAuthIdentity",
+    "CustomFieldDefinition",
+    "CustomFieldValue",
+    "PipelineStage",
 ]
