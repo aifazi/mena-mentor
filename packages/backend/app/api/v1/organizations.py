@@ -12,6 +12,7 @@ from app.core.security import require_permission, require_role, get_current_user
 from app.models.user import User
 from app.models.organization import Organization, Module, OrganizationModule
 from app.models.employee import Employee
+from app.modules.registry import registry
 
 router = APIRouter()
 
@@ -41,6 +42,10 @@ class ModuleOut(BaseModel):
     description: Optional[str] = None
     icon: Optional[str] = None
     enabled: bool = False
+    permissions: list[dict] = []
+    nav_entries: list[dict] = []
+    category: str = "operations"
+    depends_on: list[str] = []
 
 
 class MemberOut(BaseModel):
@@ -68,6 +73,7 @@ def _org_out(org: Organization, member_count: int = 0, employee_count: int = 0) 
 
 
 def _module_out(mod: Module, enabled: bool = False) -> ModuleOut:
+    manifest = registry.get(mod.key)
     return ModuleOut(
         id=str(mod.id),
         key=mod.key,
@@ -75,6 +81,10 @@ def _module_out(mod: Module, enabled: bool = False) -> ModuleOut:
         description=mod.description,
         icon=mod.icon,
         enabled=enabled,
+        permissions=[p.model_dump() for p in manifest.permissions] if manifest else [],
+        nav_entries=[n.model_dump() for n in manifest.nav_entries] if manifest else [],
+        category=manifest.category if manifest else "operations",
+        depends_on=manifest.depends_on if manifest else [],
     )
 
 
@@ -175,6 +185,7 @@ async def toggle_organization_module(
     current_user: User = Depends(require_role("super_admin")),
 ):
     if not current_user.organization_id:
+        raise HTTPException(status_code=404, detail="No organization associated.")
 
     result = await db.execute(
         select(OrganizationModule).where(
@@ -185,6 +196,27 @@ async def toggle_organization_module(
     om = result.scalar_one_or_none()
     if not om:
         raise HTTPException(status_code=404, detail="Module not assigned to organization.")
+
+    if data.enabled:
+        mod = await db.execute(select(Module).where(Module.id == data.module_id))
+        mod = mod.scalar_one_or_none()
+        if mod:
+            manifest = registry.get(mod.key)
+            if manifest and manifest.depends_on:
+                enabled_keys = await db.execute(
+                    select(Module.key).join(OrganizationModule, OrganizationModule.module_id == Module.id).where(
+                        OrganizationModule.organization_id == current_user.organization_id,
+                        OrganizationModule.enabled == True,
+                    )
+                )
+                enabled_key_set = set(r[0] for r in enabled_keys.all())
+                for dep in manifest.depends_on:
+                    if dep not in enabled_key_set:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Cannot enable '{mod.key}': required module '{dep}' is not enabled.",
+                        )
+
     om.enabled = data.enabled
     await db.commit()
     return {"message": f"Module {'enabled' if data.enabled else 'disabled'} successfully."}
