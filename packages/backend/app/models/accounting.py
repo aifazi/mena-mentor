@@ -26,7 +26,7 @@ class ChartOfAccount(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    children = relationship("ChartOfAccount", backref="parent", remote_side=[id], cascade="all, delete-orphan")
+    children = relationship("ChartOfAccount", backref="parent", remote_side=[id], cascade="all")
     journal_lines = relationship("JournalEntryLine", back_populates="account")
 
     __table_args__ = (
