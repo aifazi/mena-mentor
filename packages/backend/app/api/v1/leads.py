@@ -11,6 +11,7 @@ from app.core.security import get_current_user, require_role
 from app.models.user import User
 from app.models.lead import Lead
 from app.models.message import MessageThread, ThreadParticipant
+from app.models.customization import PipelineStage
 
 router = APIRouter()
 
@@ -98,10 +99,22 @@ class StageUpdateRequest(BaseModel):
     stage: str
 
 
-VALID_STAGES = [
+DEFAULT_LEAD_STAGES = [
     "new_lead", "assigned", "contacted", "qualified",
     "proposal_sent", "negotiation", "won", "lost",
 ]
+
+async def get_lead_stages(db: AsyncSession, organization_id: Optional[UUID] = None) -> list:
+    """Return stages from pipeline_stages or fall back to defaults."""
+    query = select(PipelineStage).where(
+        PipelineStage.entity_type == "lead",
+        PipelineStage.organization_id == organization_id if organization_id else PipelineStage.organization_id.is_(None),
+    ).order_by(PipelineStage.order)
+    result = await db.execute(query)
+    stages = result.scalars().all()
+    if stages:
+        return [{"key": s.key, "label": s.label, "color": s.color, "is_terminal": s.is_terminal, "is_default": s.is_default} for s in stages]
+    return [{"key": s, "label": s.replace("_", " ").title(), "color": None, "is_terminal": s in ("won", "lost"), "is_default": s == "new_lead"} for s in DEFAULT_LEAD_STAGES]
 
 
 @router.get("/", response_model=List[LeadListResponse])
@@ -165,7 +178,7 @@ async def get_pipeline(
     return pipeline
 
 
-@router.get("/{lead_id}", response_model=LeadDetailResponse)
+@router.get("/{lead_id}")
 async def get_lead(
     lead_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -183,7 +196,33 @@ async def get_lead(
             detail="Lead not found",
         )
 
-    return lead
+    available_stages = await get_lead_stages(db, lead.organization_id if hasattr(lead, 'organization_id') else None)
+
+    return {
+        "id": str(lead.id),
+        "customer_id": str(lead.customer_id) if lead.customer_id else None,
+        "source": lead.source,
+        "stage": lead.stage,
+        "score": lead.score,
+        "assigned_consultant_id": str(lead.assigned_consultant_id) if lead.assigned_consultant_id else None,
+        "tags": lead.tags,
+        "lost_reason": lead.lost_reason,
+        "contact_name": lead.contact_name,
+        "contact_email": lead.contact_email,
+        "contact_phone": lead.contact_phone,
+        "business_activity": lead.business_activity,
+        "nationality": lead.nationality,
+        "preferred_emirate": lead.preferred_emirate,
+        "budget_range": lead.budget_range,
+        "timeline": lead.timeline,
+        "number_of_shareholders": lead.number_of_shareholders,
+        "number_of_employees": lead.number_of_employees,
+        "visa_required": lead.visa_required,
+        "office_requirement": lead.office_requirement,
+        "created_at": lead.created_at.isoformat() if lead.created_at else None,
+        "updated_at": lead.updated_at.isoformat() if lead.updated_at else None,
+        "available_stages": available_stages,
+    }
 
 
 @router.put("/{lead_id}/assign")
@@ -219,12 +258,6 @@ async def update_lead_stage(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin", "consultant", "senior_consultant")),
 ):
-    if data.stage not in VALID_STAGES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid stage. Must be one of: {', '.join(VALID_STAGES)}",
-        )
-
     query = select(Lead).where(Lead.id == lead_id)
     if current_user.organization_id:
         query = query.where(Lead.organization_id == current_user.organization_id)
@@ -235,6 +268,14 @@ async def update_lead_stage(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lead not found",
+        )
+
+    available = await get_lead_stages(db, lead.organization_id)
+    valid_keys = [s["key"] for s in available]
+    if data.stage not in valid_keys:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid stage. Must be one of: {', '.join(valid_keys)}",
         )
 
     lead.stage = data.stage

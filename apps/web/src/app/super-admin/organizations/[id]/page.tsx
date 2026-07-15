@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n';
@@ -52,7 +53,7 @@ interface Branding {
   company_name?: string | null;
 }
 
-type Tab = 'overview' | 'members' | 'modules' | 'branding';
+type Tab = 'overview' | 'members' | 'modules' | 'branding' | 'features';
 
 export default function OrgDetailPage() {
   const params = useParams();
@@ -144,6 +145,7 @@ export default function OrgDetailPage() {
     { key: 'members', label: `${to.members} (${members.length})` },
     { key: 'modules', label: `${to.modules} (${modules.length})` },
     { key: 'branding', label: 'Branding' },
+    { key: 'features', label: 'Feature Flags' },
   ];
 
   return (
@@ -316,6 +318,18 @@ export default function OrgDetailPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {tab === 'features' && (
+        <div className="rounded-xl border border-border bg-card p-8 text-center">
+          <p className="text-muted-foreground mb-4">Manage per-module feature flag configuration.</p>
+          <Link
+            href={`/super-admin/organizations/${id}/feature-flags`}
+            className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 transition-all inline-block"
+          >
+            Open Feature Flags
+          </Link>
         </div>
       )}
 

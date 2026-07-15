@@ -13,12 +13,24 @@ from app.models.user import User
 from app.models.customer import Customer
 from app.models.employee import Employee
 from app.models.ticket import Ticket, TicketMessage
+from app.models.customization import PipelineStage
 
 router = APIRouter()
 
 TICKET_CATEGORIES = ["support", "billing", "technical", "general"]
 TICKET_PRIORITIES = ["low", "medium", "high", "urgent"]
-TICKET_STATUSES = ["open", "in_progress", "waiting_on_customer", "resolved", "closed"]
+DEFAULT_TICKET_STATUSES = ["open", "in_progress", "waiting_on_customer", "resolved", "closed"]
+
+async def get_ticket_statuses(db: AsyncSession) -> list:
+    query = select(PipelineStage).where(
+        PipelineStage.entity_type == "ticket",
+        PipelineStage.organization_id.is_(None),
+    ).order_by(PipelineStage.order)
+    result = await db.execute(query)
+    stages = result.scalars().all()
+    if stages:
+        return [{"key": s.key, "label": s.label, "color": s.color, "is_terminal": s.is_terminal, "is_default": s.is_default} for s in stages]
+    return [{"key": s, "label": s.replace("_", " ").title(), "color": None, "is_terminal": s == "closed", "is_default": s == "open"} for s in DEFAULT_TICKET_STATUSES]
 
 
 async def _gen_ticket_number(db: AsyncSession) -> str:
@@ -219,9 +231,12 @@ async def get_ticket(
             "created_at": m.created_at.isoformat() if m.created_at else None,
         })
 
+    available_statuses = await get_ticket_statuses(db)
+
     return {
         **_ticket_out(ticket, cn, an, len(messages)),
         "messages": messages,
+        "available_statuses": available_statuses,
     }
 
 
@@ -271,8 +286,10 @@ async def update_ticket_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("tickets:manage")),
 ):
-    if data.status not in TICKET_STATUSES:
-        raise HTTPException(400, detail=f"Invalid status. Must be one of: {', '.join(TICKET_STATUSES)}")
+    available = await get_ticket_statuses(db)
+    valid_keys = [s["key"] for s in available]
+    if data.status not in valid_keys:
+        raise HTTPException(400, detail=f"Invalid status. Must be one of: {', '.join(valid_keys)}")
     query = select(Ticket).where(Ticket.id == ticket_id)
     if current_user.organization_id:
         query = query.where(Ticket.organization_id == current_user.organization_id)

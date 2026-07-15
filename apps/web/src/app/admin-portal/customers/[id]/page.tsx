@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useI18n } from '@/i18n';
+import { DynamicFields } from '@/components/DynamicFields';
 
 interface CustomerDetail {
   id: string;
@@ -191,6 +192,10 @@ export default function CustomerDetailPage() {
             </div>
           </dl>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <DynamicFields entityType="customer" entityId={customer.id} />
       </div>
 
       <div className="flex justify-end mt-6">

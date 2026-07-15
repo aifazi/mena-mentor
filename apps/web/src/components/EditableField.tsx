@@ -8,9 +8,10 @@ interface EditableFieldProps {
   onSave: (value: string) => Promise<void>;
   type?: 'text' | 'textarea';
   placeholder?: string;
+  canEdit?: boolean;
 }
 
-export function EditableField({ value, label, onSave, type = 'text', placeholder }: EditableFieldProps) {
+export function EditableField({ value, label, onSave, type = 'text', placeholder, canEdit = true }: EditableFieldProps) {
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -69,12 +70,14 @@ export function EditableField({ value, label, onSave, type = 'text', placeholder
         <dt className="text-muted-foreground text-xs">{label}</dt>
         <dd className="text-sm">{value || '-'}</dd>
       </div>
-      <button
-        onClick={() => { setEditValue(value); setEditing(true); }}
-        className="text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity hover:underline"
-      >
-        Edit
-      </button>
+      {canEdit && (
+        <button
+          onClick={() => { setEditValue(value); setEditing(true); }}
+          className="text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity hover:underline"
+        >
+          Edit
+        </button>
+      )}
     </div>
   );
 }

@@ -15,6 +15,14 @@ import {
 } from '@/components/ui/select';
 import { useI18n } from '@/i18n';
 
+interface StageInfo {
+  key: string;
+  label: string;
+  color: string | null;
+  is_terminal: boolean;
+  is_default: boolean;
+}
+
 interface LeadDetail {
   id: string;
   contact_name?: string | null;
@@ -34,6 +42,7 @@ interface LeadDetail {
   score: number;
   assigned_consultant_id?: string | null;
   created_at: string;
+  available_stages?: StageInfo[];
 }
 
 const stageColors: Record<string, string> = {
@@ -53,8 +62,7 @@ export default function AdminLeadDetailPage() {
   const { t, locale } = useI18n();
   const tl = t.adminPortal.leadDetail;
   const queryClient = useQueryClient();
-  const stageLabel = (s: string) =>
-    (t.statuses.leadStages as Record<string, string>)[s] ?? s.replace(/_/g, ' ');
+  const stageLabel = (s: string) => s.replace(/_/g, ' ');
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['admin', 'lead', id],
@@ -103,15 +111,17 @@ export default function AdminLeadDetailPage() {
               <p className="text-sm text-muted-foreground">{data.contact_email || dash}</p>
             </div>
             <div className="flex flex-col items-end gap-2 shrink-0">
-              <Badge className={stageColors[data.stage] ?? ''}>{stageLabel(data.stage)}</Badge>
+              <Badge className={stageColors[data.stage] ?? ''}>
+                {data.available_stages?.find((s) => s.key === data.stage)?.label ?? stageLabel(data.stage)}
+              </Badge>
               <Select value={data.stage} onValueChange={(s) => stageMutation.mutate(s)}>
                 <SelectTrigger className="w-44">
                   <SelectValue placeholder={tl.changeStage} />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(t.statuses.leadStages).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
+                  {(data.available_stages ?? []).map((s) => (
+                    <SelectItem key={s.key} value={s.key}>
+                      {s.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
