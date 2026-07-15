@@ -350,7 +350,7 @@ export default function AdminUsersPage() {
                             {tu.manageRoles}
                           </button>
                         )}
-                        {isAdmin && (
+                        {isSuperAdmin && (
                           <button
                             onClick={() => {
                               setAssignOrgUser(u);

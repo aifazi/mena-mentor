@@ -228,15 +228,17 @@ export default function OrganisationPage() {
               <p className="text-[10px] font-mono tracking-[2px] text-muted-foreground uppercase">
                 Organization Details
               </p>
-              <button
-                onClick={() => {
-                  if (!editing) { setName(org.name); setEditing(true); }
-                  else setEditing(false);
-                }}
-                className="text-xs text-primary hover:opacity-70"
-              >
-                {editing ? 'Cancel' : 'Edit'}
-              </button>
+              {isSuperAdmin && (
+                <button
+                  onClick={() => {
+                    if (!editing) { setName(org.name); setEditing(true); }
+                    else setEditing(false);
+                  }}
+                  className="text-xs text-primary hover:opacity-70"
+                >
+                  {editing ? 'Cancel' : 'Edit'}
+                </button>
+              )}
             </div>
             {editing ? (
               <div className="space-y-4">

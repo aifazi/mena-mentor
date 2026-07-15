@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/stores/auth-store';
 import { motion } from 'framer-motion';
 
 interface UserProfile {
@@ -92,10 +93,12 @@ function Badge({ label, className }: { label: string; className?: string }) {
 export default function AdminUserProfilePage() {
   const params = useParams();
   const router = useRouter();
+  const { user: currentUser } = useAuth();
   const userId = params.id as string;
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('overview');
   const [editing, setEditing] = useState(false);
+  const isSuperAdmin = currentUser?.roles?.includes('super_admin');
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ['admin', 'user-profile', userId],
@@ -483,6 +486,7 @@ export default function AdminUserProfilePage() {
         <UserEditForm
           userId={userId}
           user={p}
+          isSuperAdmin={isSuperAdmin}
           onSaved={() => {
             queryClient.invalidateQueries({ queryKey: ['admin', 'user-profile', userId] });
             setEditing(false);
@@ -496,10 +500,12 @@ export default function AdminUserProfilePage() {
 function UserEditForm({
   userId,
   user,
+  isSuperAdmin,
   onSaved,
 }: {
   userId: string;
   user: UserProfile;
+  isSuperAdmin: boolean;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
@@ -653,37 +659,39 @@ function UserEditForm({
       </motion.div>
 
       {/* Organization Assignment */}
-      <motion.div variants={item} className="portal-card p-6 max-w-2xl mt-6">
-        <p className="text-[10px] font-mono tracking-[2px] text-muted-foreground uppercase mb-6">
-          Organization Assignment
-        </p>
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Organization</label>
-            <select
-              value={orgId}
-              onChange={(e) => setOrgId(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            >
-              <option value="">— No Organization —</option>
-              {orgs.map((o: any) => (
-                <option key={o.id} value={o.id}>
-                  {o.name} ({o.slug})
-                </option>
-              ))}
-            </select>
+      {isSuperAdmin && (
+        <motion.div variants={item} className="portal-card p-6 max-w-2xl mt-6">
+          <p className="text-[10px] font-mono tracking-[2px] text-muted-foreground uppercase mb-6">
+            Organization Assignment
+          </p>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Organization</label>
+              <select
+                value={orgId}
+                onChange={(e) => setOrgId(e.target.value)}
+                className="flex h-10 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              >
+                <option value="">— No Organization —</option>
+                {orgs.map((o: any) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name} ({o.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => orgMutation.mutate(orgId || 'none')}
+                disabled={orgMutation.isPending}
+                className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {orgMutation.isPending ? 'Saving...' : 'Assign Organization'}
+              </button>
+            </div>
           </div>
-          <div className="flex justify-end gap-3">
-            <button
-              onClick={() => orgMutation.mutate(orgId || 'none')}
-              disabled={orgMutation.isPending}
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-            >
-              {orgMutation.isPending ? 'Saving...' : 'Assign Organization'}
-            </button>
-          </div>
-        </div>
-      </motion.div>
+        </motion.div>
+      )}
     </motion.div>
   );
 }

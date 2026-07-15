@@ -8,7 +8,7 @@ from uuid import UUID
 from datetime import datetime
 
 from app.core.database import get_db
-from app.core.security import require_permission, get_current_user
+from app.core.security import require_permission, require_role, get_current_user
 from app.models.user import User
 from app.models.organization import Organization, Module, OrganizationModule
 from app.models.employee import Employee
@@ -116,7 +116,7 @@ async def get_my_organization(
 async def update_my_organization(
     data: OrganizationUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("organization:manage")),
+    current_user: User = Depends(require_role("super_admin")),
 ):
     if not current_user.organization_id:
         raise HTTPException(status_code=404, detail="No organization associated.")
@@ -172,10 +172,9 @@ class ModuleToggle(BaseModel):
 async def toggle_organization_module(
     data: ModuleToggle,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("organization:modules")),
+    current_user: User = Depends(require_role("super_admin")),
 ):
     if not current_user.organization_id:
-        raise HTTPException(status_code=404, detail="No organization associated.")
 
     result = await db.execute(
         select(OrganizationModule).where(

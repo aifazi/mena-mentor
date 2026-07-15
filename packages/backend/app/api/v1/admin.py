@@ -462,7 +462,7 @@ async def assign_user_organization(
     user_id: UUID,
     data: AssignOrgRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("admin", "super_admin")),
+    current_user: User = Depends(require_role("super_admin")),
 ):
     result = await db.execute(
         select(User).options(selectinload(User.roles), selectinload(User.organization)).where(User.id == user_id)
@@ -1031,7 +1031,7 @@ async def clear_mock_data(
 
 
 @router.get("/organizations")
-async def list_organizations(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_role("super_admin", "admin"))):
+async def list_organizations(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_role("super_admin"))):
     result = await db.execute(
         select(
             Organization.id,
@@ -1059,7 +1059,7 @@ async def list_organizations(db: AsyncSession = Depends(get_db), current_user: U
 
 
 @router.get("/organizations/{org_id}")
-async def get_organization_detail(org_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_role("super_admin", "admin"))):
+async def get_organization_detail(org_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_role("super_admin"))):
     result = await db.execute(
         select(Organization).where(Organization.id == org_id)
     )
@@ -1076,53 +1076,6 @@ async def get_organization_detail(org_id: str, db: AsyncSession = Depends(get_db
     }
 
 
-class AssignOrganizationRequest(BaseModel):
-    organization_id: Optional[str] = None
-
-
-@router.put("/users/{user_id}/organization")
-async def assign_user_organization(
-    user_id: UUID,
-    data: AssignOrganizationRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("super_admin", "admin")),
-):
-    """Assign a user to an organization (super_admin/admin only)."""
-    user_result = await db.execute(
-        select(User).options(selectinload(User.roles)).where(User.id == user_id)
-    )
-    user = user_result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found.")
-
-    if data.organization_id:
-        org_result = await db.execute(
-            select(Organization).where(Organization.id == data.organization_id)
-        )
-        org = org_result.scalar_one_or_none()
-        if not org:
-            raise HTTPException(status_code=404, detail="Organization not found.")
-        user.organization_id = org.id
-        org_name = org.name
-        org_slug = org.slug
-    else:
-        user.organization_id = None
-        org_name = None
-        org_slug = None
-
-    await db.commit()
-    await db.refresh(user)
-
-    return {
-        "id": str(user.id),
-        "email": user.email,
-        "full_name": user.full_name,
-        "organization_id": str(user.organization_id) if user.organization_id else None,
-        "organization_name": org_name,
-        "organization_slug": org_slug,
-    }
-
-
 class AdminCreateOrganization(BaseModel):
     name: str
     slug: Optional[str] = None
@@ -1133,9 +1086,9 @@ class AdminCreateOrganization(BaseModel):
 async def create_organization(
     data: AdminCreateOrganization,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("super_admin", "admin")),
+    current_user: User = Depends(require_role("super_admin")),
 ):
-    """Create a new organization (super_admin/admin only)."""
+    """Create a new organization (super_admin only)."""
     name = data.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Organization name is required.")
@@ -1190,9 +1143,9 @@ async def update_organization(
     org_id: str,
     data: AdminOrganizationUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("super_admin", "admin")),
+    current_user: User = Depends(require_role("super_admin")),
 ):
-    """Update organization details (super_admin/admin only)."""
+    """Update organization details (super_admin only)."""
     try:
         org_uuid = UUID(org_id)
     except ValueError:
