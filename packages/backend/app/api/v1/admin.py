@@ -37,8 +37,10 @@ from app.models.notification import Notification
 from app.models.audit import AuditLog
 from app.models.lead import LeadNote
 from app.models.team import Team, team_members
-from app.models.organization import Organization, OrganizationModule
+from app.models.organization import Organization, OrganizationModule, Module
 from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
+from app.modules.registry import registry
+from app.models.role import user_roles
 from sqlalchemy import or_
 
 router = APIRouter()
@@ -1432,6 +1434,176 @@ async def update_admin_customer(
 
     await db.commit()
     return {"message": "Customer updated successfully"}
+
+
+def _admin_module_out(mod: Module, enabled: bool = False) -> dict:
+    manifest = registry.get(mod.key) if hasattr(registry, 'get') else None
+    if not manifest and hasattr(registry, 'modules'):
+        manifest = registry.modules.get(mod.key)
+    return {
+        "id": str(mod.id),
+        "key": mod.key,
+        "name": mod.name,
+        "description": mod.description,
+        "icon": mod.icon,
+        "enabled": enabled,
+        "category": getattr(manifest, 'category', 'operations') if manifest else 'operations',
+        "depends_on": getattr(manifest, 'depends_on', []) if manifest else [],
+    }
+
+
+@router.get("/organizations/{org_id}/members")
+async def list_admin_org_members(
+    org_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+    org = await db.get(Organization, oid)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    result = await db.execute(
+        select(User).options(selectinload(User.roles))
+        .where(User.organization_id == oid)
+        .order_by(User.created_at.desc())
+    )
+    members = result.scalars().all()
+    return [
+        {
+            "id": str(u.id),
+            "email": u.email,
+            "full_name": u.full_name,
+            "role": u.primary_role,
+            "roles": u.role_names,
+            "status": u.status,
+            "email_verified": u.email_verified,
+        }
+        for u in members
+    ]
+
+
+@router.get("/organizations/{org_id}/modules")
+async def list_admin_org_modules(
+    org_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+    org = await db.get(Organization, oid)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+
+    all_modules = await db.execute(select(Module).where(Module.is_active == True))
+    all_modules = all_modules.scalars().all()
+
+    enabled_result = await db.execute(
+        select(OrganizationModule).where(OrganizationModule.organization_id == oid)
+    )
+    enabled_map = {om.module_id: om for om in enabled_result.scalars().all()}
+
+    return [
+        _admin_module_out(mod, enabled=enabled_map.get(mod.id) is not None and enabled_map[mod.id].enabled)
+        for mod in all_modules
+    ]
+
+
+class AdminModuleToggle(BaseModel):
+    module_id: str
+    enabled: bool
+
+
+@router.put("/organizations/{org_id}/modules")
+async def toggle_admin_org_module(
+    org_id: str,
+    data: AdminModuleToggle,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+        mod_uuid = UUID(data.module_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid ID.")
+    org = await db.get(Organization, oid)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+
+    result = await db.execute(
+        select(OrganizationModule).where(
+            OrganizationModule.organization_id == oid,
+            OrganizationModule.module_id == mod_uuid,
+        )
+    )
+    om = result.scalar_one_or_none()
+    if not om:
+        raise HTTPException(status_code=404, detail="Module not assigned to organization.")
+
+    if data.enabled:
+        mod = await db.get(Module, mod_uuid)
+        if mod:
+            manifest = registry.get(mod.key) if hasattr(registry, 'get') else None
+            if not manifest and hasattr(registry, 'modules'):
+                manifest = registry.modules.get(mod.key)
+            if manifest and getattr(manifest, 'depends_on', []):
+                enabled_result = await db.execute(
+                    select(Module.key).join(OrganizationModule, OrganizationModule.module_id == Module.id).where(
+                        OrganizationModule.organization_id == oid,
+                        OrganizationModule.enabled == True,
+                    )
+                )
+                enabled_key_set = set(r[0] for r in enabled_result.all())
+                for dep in manifest.depends_on:
+                    if dep not in enabled_key_set:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Cannot enable '{mod.key}': required module '{dep}' is not enabled.",
+                        )
+
+    om.enabled = data.enabled
+    await db.commit()
+    return {"message": f"Module {'enabled' if data.enabled else 'disabled'} successfully."}
+
+
+@router.get("/organizations/{org_id}/usage")
+async def get_admin_org_usage(
+    org_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    try:
+        oid = UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+    org = await db.get(Organization, oid)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+
+    member_count = (await db.execute(select(func.count()).select_from(User).where(User.organization_id == oid))).scalar()
+    employee_count = (await db.execute(select(func.count()).select_from(Employee).where(Employee.organization_id == oid))).scalar()
+    module_count = (await db.execute(
+        select(func.count()).select_from(OrganizationModule).where(
+            OrganizationModule.organization_id == oid, OrganizationModule.enabled == True
+        )
+    )).scalar()
+    last_activity = None
+    last_user = (await db.execute(
+        select(User.created_at).where(User.organization_id == oid).order_by(User.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    if last_user:
+        last_activity = last_user.isoformat()
+
+    return {
+        "member_count": member_count,
+        "employee_count": employee_count,
+        "enabled_module_count": module_count,
+        "last_activity": last_activity,
+    }
 
 
 @router.post("/organizations/{org_id}/suspend")

@@ -19,8 +19,10 @@ interface Member {
   id: string;
   email: string;
   full_name: string;
+  role: string;
   roles: string[];
   status: string;
+  email_verified: boolean;
 }
 
 interface OrgModule {
@@ -29,6 +31,14 @@ interface OrgModule {
   name: string;
   enabled: boolean;
   description?: string;
+  category?: string;
+}
+
+interface Usage {
+  member_count: number;
+  employee_count: number;
+  enabled_module_count: number;
+  last_activity: string | null;
 }
 
 type Tab = 'overview' | 'members' | 'modules';
@@ -42,6 +52,7 @@ export default function OrgDetailPage() {
   const [org, setOrg] = useState<OrgDetail | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [modules, setModules] = useState<OrgModule[]>([]);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('overview');
   const [editing, setEditing] = useState(false);
@@ -49,28 +60,21 @@ export default function OrgDetailPage() {
   const [editSlug, setEditSlug] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const fetchOrg = () => {
-    api.get(`/admin/organizations/${id}`).then((res) => {
-      setOrg(res.data);
-      setEditName(res.data.name);
-      setEditSlug(res.data.slug);
-    }).catch(() => {});
-  };
-
-  const fetchMembers = () => {
-    api.get(`/organizations/members`).catch(() => {}).then((res) => {
-      if (res?.data) setMembers(res.data);
-    });
-  };
-
-  const fetchModules = () => {
-    api.get('/organizations/modules').then((res) => setModules(res.data)).catch(() => {});
-  };
-
-  useEffect(() => {
+  const fetchData = () => {
     setLoading(true);
-    Promise.all([fetchOrg(), fetchMembers(), fetchModules()]).finally(() => setLoading(false));
-  }, [id]);
+    Promise.all([
+      api.get(`/admin/organizations/${id}`).then((res) => {
+        setOrg(res.data);
+        setEditName(res.data.name);
+        setEditSlug(res.data.slug);
+      }),
+      api.get(`/admin/organizations/${id}/members`).then((res) => setMembers(res.data)).catch(() => {}),
+      api.get(`/admin/organizations/${id}/modules`).then((res) => setModules(res.data)).catch(() => {}),
+      api.get(`/admin/organizations/${id}/usage`).then((res) => setUsage(res.data)).catch(() => {}),
+    ]).finally(() => setLoading(false));
+  };
+
+  useEffect(() => { fetchData(); }, [id]);
 
   const handleSave = async () => {
     if (!editName.trim()) return;
@@ -78,24 +82,24 @@ export default function OrgDetailPage() {
     try {
       await api.put(`/admin/organizations/${id}`, { name: editName, slug: editSlug || undefined });
       setEditing(false);
-      fetchOrg();
+      fetchData();
     } catch {}
     setSaving(false);
   };
 
   const handleSuspend = async () => {
     if (!confirm(to.suspendConfirm)) return;
-    try { await api.post(`/admin/organizations/${id}/suspend`); fetchOrg(); } catch {}
+    try { await api.post(`/admin/organizations/${id}/suspend`); fetchData(); } catch {}
   };
 
   const handleReactivate = async () => {
     if (!confirm(to.reactivateConfirm)) return;
-    try { await api.post(`/admin/organizations/${id}/reactivate`); fetchOrg(); } catch {}
+    try { await api.post(`/admin/organizations/${id}/reactivate`); fetchData(); } catch {}
   };
 
   const handleToggleModule = async (moduleId: string, enabled: boolean) => {
     try {
-      await api.put('/organizations/modules', { module_id: moduleId, enabled });
+      await api.put(`/admin/organizations/${id}/modules`, { module_id: moduleId, enabled });
       setModules(modules.map((m) => (m.id === moduleId ? { ...m, enabled } : m)));
     } catch {}
   };
@@ -122,7 +126,7 @@ export default function OrgDetailPage() {
   }
 
   const tabs: { key: Tab; label: string }[] = [
-    { key: 'overview', label: to.edit },
+    { key: 'overview', label: 'Overview' },
     { key: 'members', label: `${to.members} (${members.length})` },
     { key: 'modules', label: `${to.modules} (${modules.length})` },
   ];
@@ -146,6 +150,24 @@ export default function OrgDetailPage() {
           {org.status}
         </span>
       </div>
+
+      {/* Usage stats */}
+      {usage && (
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="text-muted-foreground text-xs">{to.memberCount}</div>
+            <div className="text-2xl font-bold">{usage.member_count}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="text-muted-foreground text-xs">Employees</div>
+            <div className="text-2xl font-bold">{usage.employee_count}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="text-muted-foreground text-xs">{to.moduleCount}</div>
+            <div className="text-2xl font-bold">{usage.enabled_module_count}</div>
+          </div>
+        </div>
+      )}
 
       <div className="flex gap-2 mb-6">
         {org.status === 'active' ? (
@@ -198,17 +220,8 @@ export default function OrgDetailPage() {
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setEditing(false)}
-                  className="px-4 py-2 rounded-full text-sm border border-border hover:bg-muted transition-colors"
-                >
-                  {to.cancel}
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-all"
-                >
+                <button onClick={() => setEditing(false)} className="px-4 py-2 rounded-full text-sm border border-border hover:bg-muted transition-colors">{to.cancel}</button>
+                <button onClick={handleSave} disabled={saving} className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-all">
                   {saving ? to.saving : to.save}
                 </button>
               </div>
@@ -216,40 +229,19 @@ export default function OrgDetailPage() {
           ) : (
             <>
               <dl className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{to.name}</dt>
-                  <dd>{org.name}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{to.slug}</dt>
-                  <dd>{org.slug}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{to.status}</dt>
-                  <dd className="capitalize">{org.status}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{t.superAdmin.dashboard.totalOrganizations}</dt>
-                  <dd>{t.superAdmin.organizations.memberCount}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">{to.created}</dt>
-                  <dd>{org.created_at ? new Date(org.created_at).toLocaleDateString() : '-'}</dd>
-                </div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{to.name}</dt><dd>{org.name}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{to.slug}</dt><dd>{org.slug}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{to.status}</dt><dd className="capitalize">{org.status}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{to.created}</dt><dd>{org.created_at ? new Date(org.created_at).toLocaleDateString() : '-'}</dd></div>
               </dl>
-              <button
-                onClick={() => setEditing(true)}
-                className="mt-4 bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 transition-all"
-              >
-                {to.edit}
-              </button>
+              <button onClick={() => setEditing(true)} className="mt-4 bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-medium hover:bg-primary/90 transition-all">{to.edit}</button>
             </>
           )}
         </div>
       )}
 
       {tab === 'members' && (
-        <div className="rounded-xl border border-border bg-card">
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
           {members.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">{to.noMembers}</div>
           ) : (
@@ -261,6 +253,7 @@ export default function OrgDetailPage() {
                     <th className="text-left p-4 font-medium">Email</th>
                     <th className="text-left p-4 font-medium">Roles</th>
                     <th className="text-left p-4 font-medium">Status</th>
+                    <th className="text-left p-4 font-medium">Verified</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -271,21 +264,14 @@ export default function OrgDetailPage() {
                       <td className="p-4">
                         <div className="flex flex-wrap gap-1">
                           {m.roles.map((r) => (
-                            <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                              {r}
-                            </span>
+                            <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary">{r}</span>
                           ))}
                         </div>
                       </td>
                       <td className="p-4">
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full ${
-                            m.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'
-                          }`}
-                        >
-                          {m.status}
-                        </span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full ${m.status === 'active' ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'}`}>{m.status}</span>
                       </td>
+                      <td className="p-4">{m.email_verified ? 'Yes' : 'No'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -305,17 +291,10 @@ export default function OrgDetailPage() {
                 <div key={mod.id} className="flex items-center justify-between">
                   <div>
                     <div className="font-medium text-sm">{mod.name}</div>
-                    {mod.description && (
-                      <div className="text-xs text-muted-foreground">{mod.description}</div>
-                    )}
+                    {mod.description && <div className="text-xs text-muted-foreground">{mod.description}</div>}
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={mod.enabled}
-                      onChange={(e) => handleToggleModule(mod.id, e.target.checked)}
-                      className="sr-only peer"
-                    />
+                    <input type="checkbox" checked={mod.enabled} onChange={(e) => handleToggleModule(mod.id, e.target.checked)} className="sr-only peer" />
                     <div className="w-9 h-5 bg-muted rounded-full peer peer-checked:bg-primary peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" />
                   </label>
                 </div>
