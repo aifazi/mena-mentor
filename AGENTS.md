@@ -6,32 +6,55 @@ UAE business-formation / compliance SaaS. Turborepo monorepo (npm workspaces).
 - `apps/web` — Next.js 15 frontend (the only active app).
 - `packages/backend` — FastAPI backend (async SQLAlchemy, Python 3.11).
 - `packages/shared/types` — empty; do not assume exports exist.
-- `apps/mobile` — reserved, empty (Phase 2 Flutter). Do not scaffold.
+- `apps/mobile` — reserved, empty. Do not scaffold.
 
 ## Frontend (`apps/web`)
-- Commands (run from `apps/web`): `npm run dev` (port 3000), `build`, `lint` (`next lint`), `typecheck` (`tsc --noEmit`), `test` (`vitest run`), `test:watch`.
-- Path alias `@/*` → `src/*` (tsconfig + vitest). Prefer it over deep relative imports.
-- i18n is bilingual `en`/`ar` with RTL. Strings live in `src/i18n/en.ts` (938 lines) and `src/i18n/ar.ts` (907 lines); state in `src/i18n/index.ts` (`useI18n` zustand store). Locale is seeded from the `locale` cookie via `seedLocale()` to avoid hydration mismatch — add UI text to **both** locale files.
-- `src/middleware.ts` route protection is UX-only (reads a forgeable `session_role` cookie). Real auth/authorization is enforced by the API (Bearer + CSRF). Do not treat middleware as a security boundary.
-- `next.config.js` defines permanent redirects from legacy paths (`/admin/*`, `/reports`, `/requests`, `/invoices`, `/settings`, `/notifications`) to new portals — do not recreate those old routes.
-- Pre-commit (`npx lint-staged`) runs prettier + eslint on `apps/web` files.
+- Commands: `npm run dev` (port 3000), `build`, `lint` (`next lint`), `typecheck` (`tsc --noEmit`), `test` (`vitest run`), `test:watch`. Run from `apps/web/`.
+- Path alias `@/*` → `src/*` (tsconfig + vitest).
+- Bilingual `en`/`ar` with RTL. Strings in `src/i18n/en|ar.ts`; state via `useI18n` zustand store. Locale seeded from `locale` cookie via `seedLocale()` — add text to **both** locale files.
+- `src/middleware.ts` route protection is UX-only (reads a forgeable `session_role` cookie). Real auth/authorization is enforced by the API (Bearer + CSRF).
+- `next.config.js` defines **temporary** (`permanent: false`) redirects from legacy paths (`/admin/*`→`/admin-portal/*`, `/reports`→`/admin-portal/reports`, etc.) — do not recreate those old routes.
+- Pre-commit (`npx lint-staged`) runs prettier + eslint on `apps/web` files. Commit message enforced by commitlint (conventional commits) + husky.
 
 ## Backend (`packages/backend`)
 - Python 3.11. Run: `uvicorn app.main:app --reload` (port 8000). Lint/format: `ruff`.
 - Migrations: `alembic upgrade head` (script location = `migrations`).
-- Tests: `pytest` (requires Postgres + Redis). Run from `packages/backend`.
+- Tests: `pytest` (requires Postgres on 5433 + Redis on 6380 via docker-compose). Run from `packages/backend/`.
   - **13 tests** (1 health + 12 auth) — all passing.
-  - Uses `loop_scope="session"` (pytest-asyncio 1.4+) so async fixtures share one event loop.
-  - On Windows: forces `WindowsSelectorEventLoopPolicy`; `SlowAPIMiddleware` removed from test client to avoid `BaseHTTPMiddleware` anyio task-group loop mismatch.
+  - Uses `loop_scope="session"` (pytest-asyncio). On Windows: forces `WindowsSelectorEventLoopPolicy`.
+  - `SlowAPIMiddleware` removed from test client to avoid `BaseHTTPMiddleware` anyio task-group loop mismatch.
   - CSRF is enforced in tests: each state-changing request first fetches `/api/v1/auth/csrf` for the cookie and `X-CSRF-Token` header.
-  - `conftest.py` provides `engine` (session-scoped, creates tables), `db_session` (rollback per test), `client` (httpx ASGI with SlowAPIMiddleware stripped), `registered_user`, `auth_client`.
+  - `conftest.py` (in `tests/`) provides `engine`, `db_session`, `client`, `registered_user`, `auth_client`.
 - API routers are mounted under `/api/v1` in `app/main.py`. Multi-tenancy: `OrgContextMiddleware` reads org slug from `x-org-slug` header (set by frontend middleware from subdomain).
-- **CSRF is mandatory**: every state-changing POST/PUT/PATCH/DELETE must send header `X-CSRF-Token` equal to the `csrf_token` cookie, or it returns 403. Exceptions: paths under `EXCLUDED_PREFIXES` in `app/core/middleware.py` (login, register, refresh, csrf, mfa, email verification, newsletter subscribe/unsubscribe, wizard, health). Requests with `Authorization: Bearer <token>` also bypass CSRF.
-- Auth: JWT access (15 min) + refresh (7 days) as cookies; API also accepts Bearer. `SECRET_KEY` must be ≥32 chars (set in `.env`).
+- **CSRF is mandatory**: every state-changing request must send header `X-CSRF-Token` matching the `csrf_token` cookie, or returns 403. Exceptions: paths in `CSRFMiddleware.EXCLUDED_PREFIXES` (`/health`, `/api/v1/auth/{login,register,refresh,csrf,forgot-password,reset-password,accept-invite}`, `/api/v1/auth/mfa/`, `/api/v1/auth/email/`, `/api/v1/auth/oauth/`, `/api/v1/newsletter/{subscribe,unsubscribe}`, `/api/v1/wizard/`). Requests with `Authorization: Bearer <token>` also bypass CSRF.
+- Auth: JWT access (15 min) + refresh (7 days) as cookies; API also accepts Bearer.
+- **Self-referential model gotcha**: `ChartOfAccount.children` uses `cascade="all"` (NOT `delete-orphan`). Adding `delete-orphan` on a self-referential one-to-many with `backref` crashes SQLAlchemy mapper init at import time (`InvalidRequestError`). [packages/backend/app/models/accounting.py:29](packages/backend/app/models/accounting.py:29)
 
 ## Local dev via Docker
-- `docker-compose up -d` starts everything. Host ports differ from README: **postgres 5433, redis 6380, backend 8001, web 3001, minio 9000/9001, mailpit 8025/1025**.
-- Backend env from `.env` at repo root (pydantic-settings `env_file=.env`).
+- `docker-compose up -d` starts everything. Host ports: **postgres 5433, redis 6380, backend 8001, web 3001, minio 9000/9001, mailpit 8025/1025**.
+- `docker-compose.yml` uses `packages/backend/Dockerfile` for the backend (local dev). The root `Dockerfile` is separate (Railway monorepo build — see below).
+- Backend env loaded from `.env` at repo root (pydantic-settings `env_file=.env`).
+
+## Production deployment
+
+- **Backend** — Railway project `mena-mentor-backend`. Deployed at `https://mena-mentor-backend-production.up.railway.app`. Health: `/health`.
+  - Railway uses the **root `Dockerfile`** (copies `packages/backend/` into container). The `packages/backend/railway.json` directs builder to `DOCKERFILE` at root path.
+  - `CORS_ORIGINS` env var must be **valid JSON** — Pydantic `Settings` parses list fields as JSON. Example: `["https://saas.aifazi.net"]` (double-quoted strings required).
+  - Manage Railway env: `railway variable set KEY=VALUE --service mena-mentor-backend --skip-deploys && railway redeploy --service mena-mentor-backend --yes`.
+- **Frontend** — Vercel project `web` at `saas.aifazi.net` (Cloudflare A + wildcard CNAME).
+  - Deploy from `apps/web/`: `npx vercel deploy --prod --yes` (or via GitHub workflow).
+  - GitHub auto-deploy workflows (`.github/workflows/cd-{production,staging}.yml`) use `amondnet/vercel-action@v42` with secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. If `VERCEL_TOKEN` is expired, generate a new one at https://vercel.com/account/tokens.
+  - Vercel's `rootDirectory` must be set to `apps/web` in dashboard (not configurable via `vercel.json`). Currently configured manually.
+- **Database** — Supabase ref `zylowxvgvlneyfaaachl` (Tokyo).
+- **Storage** — Cloudflare R2 bucket `mena-mentor-documents`. S3 endpoint: `https://<account-id>.r2.cloudflarestorage.com`, region `auto`, path-style.
+- **Redis** — Upstash. Rate limiter switches from `memory://` to Upstash when `REDIS_URL` does not contain `localhost`.
+- **Email** — Resend SMTP: `smtp.resend.com:587` (TLS), API key as username + password.
+- Root `.env` contains production secrets; used as local dev fallback **and** matches Railway env values. Do not commit changes to `.env` without verifying.
+
+## CI / Workflows (`.github/workflows/`)
+- `ci.yml` runs on push/PR to `main`/`develop`: lint → typecheck → backend tests (with Postgres + Redis service containers) → frontend tests → build.
+- `cd-production.yml` deploys frontend to Vercel (`--prod`) on push to `main`.
+- `cd-staging.yml` deploys frontend to Vercel (`--pre`) on push to `develop`.
 
 ## SaaS multi-tenancy (org subdomains)
 
@@ -42,23 +65,11 @@ UAE business-formation / compliance SaaS. Turborepo monorepo (npm workspaces).
 - **Admin assigns org:** `PUT /api/v1/admin/users/{user_id}/organization` with body `{"organization_id": "..."}` sets the user's `organization_id`. Rejects if the user already belongs to another org. Requires `admin` or `super_admin` role.
 - **Admin creates user:** `POST /api/v1/admin/users` — user is created without an `organization_id`. Must be assigned separately.
 - **Employee invite:** `POST /api/v1/employees/invite` — if the invited user has no org, their `organization_id` is set to the inviter's org. Rejects if the user already belongs to a different org.
-- **Super-admin:** `GET /api/v1/admin/organizations` lists all orgs. `GET /api/v1/admin/organizations/{id}` shows org details. The `super-admin` frontend page (`/super-admin`) displays the org list with user counts.
+- **Super-admin:** `GET /api/v1/admin/organizations` lists all orgs. `GET /api/v1/admin/organizations/{id}` shows org details.
 - **Org-scoped data:** `Organization`, `User`, `Employee`, `Department`, and `OrganizationModule` all carry `organization_id`. Queries filter by `current_user.organization_id`.
 - **Registration creates Cloudflare DNS:** `POST /api/v1/auth/register` with `organization_name` calls `cloudflare.create_dns_record(slug)` to create a `CNAME <slug> → <ROOT_DOMAIN>`. Failure is logged but does not block registration.
 - **Modules:** Enabled per-org via `OrganizationModule`. Public modules are auto-assigned to new orgs on registration.
 
-## Production deployment
-
-- **Backend** — Railway project `mena-mentor-backend`. Deployed at `https://mena-mentor-backend-production.up.railway.app`. Health: `/health`.
-- **Frontend** — Vercel project `web`, auto-deploys from GitHub `main`. Custom domain `saas.aifazi.net` (Cloudflare A + wildcard CNAME).
-- **Database** — Supabase ref `zylowxvgvlneyfaaachl` (Tokyo). DB host: `db.<ref>.supabase.co:5432/postgres`.
-- **Storage** — Cloudflare R2 bucket `mena-mentor-documents`. S3 endpoint: `https://<account-id>.r2.cloudflarestorage.com`, region `auto`, path-style.
-- **Redis** — Upstash. Rate limiter switches from `memory://` to Upstash when `REDIS_URL` does not contain `localhost`.
-- **Email** — Resend SMTP: `smtp.resend.com:587` (TLS), API key as username + password.
-- Railway env vars are managed via `railway variable set KEY=VALUE --service mena-mentor-backend --skip-deploys`. After changes, `railway redeploy --service mena-mentor-backend --yes`.
-- Root `.env` is **not** deployed — it is a local dev fallback. Railway env vars override it.
-
 ## Conventions
-- Commits: Conventional Commits, enforced by commitlint + husky (`feat(scope): ...`, `fix(scope): ...`). Pre-commit runs `npx lint-staged` (prettier + eslint on `apps/web`).
+- Commits: Conventional Commits, enforced by commitlint + husky (`feat(scope): ...`, `fix(scope): ...`).
 - Branches: `main` (prod), `develop` (integration), `feature/*`, `fix/*`, `hotfix/*`.
-- CI (`.github/workflows/ci.yml`) runs in order: lint → typecheck → backend tests → frontend tests → build. Backend tests spin up Postgres/Redis service containers (`test_db` / `test_user` / `test_password`).
