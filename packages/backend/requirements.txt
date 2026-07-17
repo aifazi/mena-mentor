@@ -34,7 +34,7 @@ pytest-asyncio>=0.24.0
 pytest-cov>=5.0.0
 
 # Observability
-structlog>=24.1.0
+structlog>=26.1.0
 
 # Code Quality
 ruff>=0.6.0
