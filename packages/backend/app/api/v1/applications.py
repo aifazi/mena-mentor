@@ -1,15 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
-from app.models.user import User
 from app.models.application import Application
+from app.models.user import User
 
 router = APIRouter()
 
@@ -17,9 +17,9 @@ router = APIRouter()
 class ApplicationResponse(BaseModel):
     id: str
     service_type: str
-    jurisdiction: Optional[str]
+    jurisdiction: str | None
     current_stage: str
-    estimated_cost: Optional[float]
+    estimated_cost: float | None
     created_at: datetime
     updated_at: datetime
 
@@ -29,10 +29,10 @@ class ApplicationResponse(BaseModel):
 
 class ApplicationCreate(BaseModel):
     service_type: str
-    jurisdiction: Optional[str] = None
+    jurisdiction: str | None = None
 
 
-@router.get("/", response_model=List[ApplicationResponse])
+@router.get("/", response_model=list[ApplicationResponse])
 async def list_applications(
     skip: int = 0,
     limit: int = 100,
@@ -40,7 +40,7 @@ async def list_applications(
     current_user: User = Depends(get_current_user),
 ):
     query = select(Application)
-    
+
     if current_user.organization_id and current_user.primary_role != "customer":
         query = query.where(Application.organization_id == current_user.organization_id)
 
@@ -53,7 +53,7 @@ async def list_applications(
             query = query.where(Application.customer_id == customer.id)
         else:
             return []
-    
+
     result = await db.execute(query.offset(skip).limit(limit))
     applications = result.scalars().all()
     return applications
@@ -69,13 +69,13 @@ async def create_application(
     from app.models.customer import Customer
     result = await db.execute(select(Customer).where(Customer.user_id == current_user.id))
     customer = result.scalar_one_or_none()
-    
+
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Customer profile not found",
         )
-    
+
     application = Application(
         customer_id=customer.id,
         service_type=data.service_type,
@@ -85,7 +85,7 @@ async def create_application(
     )
     db.add(application)
     await db.flush()
-    
+
     return application
 
 
@@ -100,13 +100,13 @@ async def get_application(
         query = query.where(Application.organization_id == current_user.organization_id)
     result = await db.execute(query)
     application = result.scalar_one_or_none()
-    
+
     if not application:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Application not found",
         )
-    
+
     return application
 
 
@@ -122,14 +122,14 @@ async def update_application_stage(
         query = query.where(Application.organization_id == current_user.organization_id)
     result = await db.execute(query)
     application = result.scalar_one_or_none()
-    
+
     if not application:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Application not found",
         )
-    
+
     application.current_stage = stage
     application.updated_at = datetime.utcnow()
-    
+
     return {"message": "Application stage updated", "stage": stage}

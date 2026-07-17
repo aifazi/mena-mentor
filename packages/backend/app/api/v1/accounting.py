@@ -1,22 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete as sa_delete
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import date, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import require_role
 from app.models.accounting import (
-    ChartOfAccount, JournalEntry, JournalEntryLine,
-    FiscalPeriod, Currency, ExchangeRate,
-    Vendor, Bill, BillLineItem, VendorPayment,
-    InvoiceLineItem,
+    Bill,
+    BillLineItem,
+    ChartOfAccount,
+    Currency,
+    FiscalPeriod,
+    JournalEntry,
+    Vendor,
+    VendorPayment,
 )
-from app.models.organization import Organization
-from app.services.ledger import LedgerService, LedgerError
+from app.models.user import User
+from app.services.ledger import LedgerError, LedgerService
 
 router = APIRouter()
 
@@ -27,38 +31,38 @@ router = APIRouter()
 class CoaOut(BaseModel):
     id: str
     organization_id: str
-    parent_id: Optional[str] = None
+    parent_id: str | None = None
     code: str
     name: str
     type: str
     is_system: bool = False
     is_active: bool = True
-    description: Optional[str] = None
-    children: List["CoaOut"] = []
+    description: str | None = None
+    children: list["CoaOut"] = []
 
     class Config:
         from_attributes = True
 
 
 class CoaCreate(BaseModel):
-    parent_id: Optional[str] = None
+    parent_id: str | None = None
     code: str
     name: str
     type: str
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class CoaUpdate(BaseModel):
-    name: Optional[str] = None
-    parent_id: Optional[str] = None
-    is_active: Optional[bool] = None
-    description: Optional[str] = None
+    name: str | None = None
+    parent_id: str | None = None
+    is_active: bool | None = None
+    description: str | None = None
 
 
 ACCOUNT_TYPES = {"asset", "liability", "equity", "revenue", "expense"}
 
 
-def _coa_tree(accounts: List[ChartOfAccount], parent_id: Optional[UUID] = None) -> list:
+def _coa_tree(accounts: list[ChartOfAccount], parent_id: UUID | None = None) -> list:
     result = []
     for a in accounts:
         if (a.parent_id is None and parent_id is None) or (a.parent_id == parent_id):
@@ -80,12 +84,16 @@ def _coa_tree(accounts: List[ChartOfAccount], parent_id: Optional[UUID] = None) 
 
 @router.get("/chart-of-accounts")
 async def list_coa(
-    type_filter: Optional[str] = None,
+    type_filter: str | None = None,
     flat: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
-    query = select(ChartOfAccount).where(ChartOfAccount.organization_id == current_user.organization_id).order_by(ChartOfAccount.code)
+    query = (
+        select(ChartOfAccount)
+        .where(ChartOfAccount.organization_id == current_user.organization_id)
+        .order_by(ChartOfAccount.code)
+    )
     if type_filter:
         query = query.where(ChartOfAccount.type == type_filter)
     result = await db.execute(query)
@@ -134,7 +142,12 @@ async def create_coa(
 
     parent_id = UUID(data.parent_id) if data.parent_id else None
     if parent_id:
-        pr = await db.execute(select(ChartOfAccount).where(ChartOfAccount.id == parent_id, ChartOfAccount.organization_id == oid))
+        pr = await db.execute(
+            select(ChartOfAccount).where(
+                ChartOfAccount.id == parent_id,
+                ChartOfAccount.organization_id == oid,
+            )
+        )
         if not pr.scalar_one_or_none():
             raise HTTPException(400, detail="Parent account not found.")
 
@@ -158,9 +171,13 @@ async def get_coa(
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
-    result = await db.execute(
-        select(ChartOfAccount).where(ChartOfAccount.id == account_id, ChartOfAccount.organization_id == current_user.organization_id)
+    base_where = (
+        select(ChartOfAccount).where(
+            ChartOfAccount.id == account_id,
+            ChartOfAccount.organization_id == current_user.organization_id,
+        )
     )
+    result = await db.execute(base_where)
     a = result.scalar_one_or_none()
     if not a:
         raise HTTPException(404, detail="Account not found.")
@@ -174,9 +191,13 @@ async def update_coa(
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
-    result = await db.execute(
-        select(ChartOfAccount).where(ChartOfAccount.id == account_id, ChartOfAccount.organization_id == current_user.organization_id)
+    base_where = (
+        select(ChartOfAccount).where(
+            ChartOfAccount.id == account_id,
+            ChartOfAccount.organization_id == current_user.organization_id,
+        )
     )
+    result = await db.execute(base_where)
     a = result.scalar_one_or_none()
     if not a:
         raise HTTPException(404, detail="Account not found.")
@@ -199,9 +220,13 @@ async def delete_coa(
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
-    result = await db.execute(
-        select(ChartOfAccount).where(ChartOfAccount.id == account_id, ChartOfAccount.organization_id == current_user.organization_id)
+    base_where = (
+        select(ChartOfAccount).where(
+            ChartOfAccount.id == account_id,
+            ChartOfAccount.organization_id == current_user.organization_id,
+        )
     )
+    result = await db.execute(base_where)
     a = result.scalar_one_or_none()
     if not a:
         raise HTTPException(404, detail="Account not found.")
@@ -222,19 +247,19 @@ class JournalLineIn(BaseModel):
     account_id: str
     debit: float = 0
     credit: float = 0
-    memo: Optional[str] = None
-    dimension_department_id: Optional[str] = None
-    dimension_project_id: Optional[str] = None
-    dimension_customer_id: Optional[str] = None
-    dimension_vendor_id: Optional[str] = None
+    memo: str | None = None
+    dimension_department_id: str | None = None
+    dimension_project_id: str | None = None
+    dimension_customer_id: str | None = None
+    dimension_vendor_id: str | None = None
 
 
 class JournalEntryCreate(BaseModel):
     entry_date: date
-    reference: Optional[str] = None
-    source_type: Optional[str] = None
-    memo: Optional[str] = None
-    lines: List[JournalLineIn]
+    reference: str | None = None
+    source_type: str | None = None
+    memo: str | None = None
+    lines: list[JournalLineIn]
 
 
 @router.get("/journal-entries")
@@ -247,7 +272,10 @@ async def list_journal_entries(
     query = select(JournalEntry).where(
         JournalEntry.organization_id == current_user.organization_id
     ).order_by(JournalEntry.entry_date.desc(), JournalEntry.created_at.desc())
-    total = (await db.execute(select(func.count(JournalEntry.id)).where(JournalEntry.organization_id == current_user.organization_id))).scalar() or 0
+    count_q = select(func.count(JournalEntry.id)).where(
+        JournalEntry.organization_id == current_user.organization_id
+    )
+    total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(query.offset(skip).limit(limit).options(selectinload(JournalEntry.lines)))
     entries = result.scalars().all()
     return {
@@ -270,13 +298,13 @@ def _journal_out(e: JournalEntry) -> dict:
         "created_at": e.created_at.isoformat() if e.created_at else None,
         "lines": [
             {
-                "id": str(l.id),
-                "account_id": str(l.account_id),
-                "debit": float(l.debit),
-                "credit": float(l.credit),
-                "memo": l.memo,
+                "id": str(line.id),
+                "account_id": str(line.account_id),
+                "debit": float(line.debit),
+                "credit": float(line.credit),
+                "memo": line.memo,
             }
-            for l in (e.lines or [])
+            for line in (e.lines or [])
         ],
     }
 
@@ -293,16 +321,16 @@ async def create_journal_entry(
 
     lines_data = [
         {
-            "account_id": UUID(l.account_id),
-            "debit": l.debit,
-            "credit": l.credit,
-            "memo": l.memo,
-            "dimension_department_id": UUID(l.dimension_department_id) if l.dimension_department_id else None,
-            "dimension_project_id": UUID(l.dimension_project_id) if l.dimension_project_id else None,
-            "dimension_customer_id": UUID(l.dimension_customer_id) if l.dimension_customer_id else None,
-            "dimension_vendor_id": UUID(l.dimension_vendor_id) if l.dimension_vendor_id else None,
+            "account_id": UUID(line.account_id),
+            "debit": line.debit,
+            "credit": line.credit,
+            "memo": line.memo,
+            "dimension_department_id": UUID(line.dimension_department_id) if line.dimension_department_id else None,
+            "dimension_project_id": UUID(line.dimension_project_id) if line.dimension_project_id else None,
+            "dimension_customer_id": UUID(line.dimension_customer_id) if line.dimension_customer_id else None,
+            "dimension_vendor_id": UUID(line.dimension_vendor_id) if line.dimension_vendor_id else None,
         }
-        for l in data.lines
+        for line in data.lines
     ]
 
     try:
@@ -334,8 +362,10 @@ async def get_journal_entry(
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
     result = await db.execute(
-        select(JournalEntry).where(JournalEntry.id == entry_id, JournalEntry.organization_id == current_user.organization_id)
-        .options(selectinload(JournalEntry.lines))
+        select(JournalEntry).where(
+            JournalEntry.id == entry_id,
+            JournalEntry.organization_id == current_user.organization_id,
+        ).options(selectinload(JournalEntry.lines))
     )
     e = result.scalar_one_or_none()
     if not e:
@@ -407,7 +437,10 @@ async def close_fiscal_period(
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
     result = await db.execute(
-        select(FiscalPeriod).where(FiscalPeriod.id == period_id, FiscalPeriod.organization_id == current_user.organization_id)
+        select(FiscalPeriod).where(
+            FiscalPeriod.id == period_id,
+            FiscalPeriod.organization_id == current_user.organization_id,
+        )
     )
     fp = result.scalar_one_or_none()
     if not fp:
@@ -443,7 +476,7 @@ async def list_currencies(
 
 @router.get("/reports/trial-balance")
 async def trial_balance_report(
-    as_of: Optional[date] = None,
+    as_of: date | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
@@ -486,23 +519,23 @@ async def balance_sheet_report(
 
 class VendorCreate(BaseModel):
     name: str
-    contact_person: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    address: Optional[str] = None
-    tax_id: Optional[str] = None
-    payment_terms: Optional[str] = None
+    contact_person: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    tax_id: str | None = None
+    payment_terms: str | None = None
 
 
 class VendorUpdate(BaseModel):
-    name: Optional[str] = None
-    contact_person: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    address: Optional[str] = None
-    tax_id: Optional[str] = None
-    payment_terms: Optional[str] = None
-    is_active: Optional[bool] = None
+    name: str | None = None
+    contact_person: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    tax_id: str | None = None
+    payment_terms: str | None = None
+    is_active: bool | None = None
 
 
 def _vendor_out(v: Vendor) -> dict:
@@ -522,7 +555,7 @@ def _vendor_out(v: Vendor) -> dict:
 
 @router.get("/vendors")
 async def list_vendors(
-    search: Optional[str] = None,
+    search: str | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
@@ -609,7 +642,7 @@ class BillLineIn(BaseModel):
     quantity: float = 1
     unit_price: float
     amount: float
-    account_id: Optional[str] = None
+    account_id: str | None = None
 
 
 class BillCreate(BaseModel):
@@ -620,13 +653,13 @@ class BillCreate(BaseModel):
     subtotal: float
     tax_amount: float = 0
     total: float
-    memo: Optional[str] = None
-    lines: List[BillLineIn]
+    memo: str | None = None
+    lines: list[BillLineIn]
 
 
 class BillUpdate(BaseModel):
-    status: Optional[str] = None
-    memo: Optional[str] = None
+    status: str | None = None
+    memo: str | None = None
 
 
 def _bill_out(b: Bill) -> dict:
@@ -644,14 +677,14 @@ def _bill_out(b: Bill) -> dict:
         "memo": b.memo,
         "lines": [
             {
-                "id": str(l.id),
-                "description": l.description,
-                "quantity": float(l.quantity),
-                "unit_price": float(l.unit_price),
-                "amount": float(l.amount),
-                "account_id": str(l.account_id) if l.account_id else None,
+                "id": str(line.id),
+                "description": line.description,
+                "quantity": float(line.quantity),
+                "unit_price": float(line.unit_price),
+                "amount": float(line.amount),
+                "account_id": str(line.account_id) if line.account_id else None,
             }
-            for l in (b.lines or [])
+            for line in (b.lines or [])
         ],
         "paid_amount": sum(float(p.amount) for p in (b.payments or [])),
         "created_at": b.created_at.isoformat() if b.created_at else None,
@@ -660,8 +693,8 @@ def _bill_out(b: Bill) -> dict:
 
 @router.get("/bills")
 async def list_bills(
-    status: Optional[str] = None,
-    vendor_id: Optional[str] = None,
+    status: str | None = None,
+    vendor_id: str | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -727,7 +760,7 @@ async def create_bill(
     accounts = await db.execute(
         select(ChartOfAccount).where(
             ChartOfAccount.organization_id == oid,
-            ChartOfAccount.is_system == True,
+            ChartOfAccount.is_system,
         )
     )
     for a in accounts.scalars().all():
@@ -804,8 +837,8 @@ async def update_bill(
 
 class BillPayRequest(BaseModel):
     amount: float
-    payment_method: Optional[str] = None
-    reference: Optional[str] = None
+    payment_method: str | None = None
+    reference: str | None = None
 
 
 @router.post("/bills/{bill_id}/pay")
@@ -849,7 +882,7 @@ async def pay_bill(
     accounts = await db.execute(
         select(ChartOfAccount).where(
             ChartOfAccount.organization_id == oid,
-            ChartOfAccount.is_system == True,
+            ChartOfAccount.is_system,
         )
     )
     for a in accounts.scalars().all():

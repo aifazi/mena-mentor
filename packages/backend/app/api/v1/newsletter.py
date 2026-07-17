@@ -1,24 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from pydantic import BaseModel, field_serializer
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, field_serializer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import require_role, get_current_user
 from app.core.notifications import send_email
-from app.models.user import User
+from app.core.security import require_role
 from app.models.email_log import EmailLog
 from app.models.newsletter import NewsletterSubscriber
+from app.models.user import User
 
 router = APIRouter()
 
 
 class SubscribeRequest(BaseModel):
     email: str
-    full_name: Optional[str] = None
+    full_name: str | None = None
 
 
 class UnsubscribeRequest(BaseModel):
@@ -28,13 +28,13 @@ class UnsubscribeRequest(BaseModel):
 class SendNewsletterRequest(BaseModel):
     subject: str
     body_text: str
-    body_html: Optional[str] = None
+    body_html: str | None = None
 
 
 class SubscriberResponse(BaseModel):
     id: UUID
     email: str
-    full_name: Optional[str] = None
+    full_name: str | None = None
     is_active: bool
     created_at: datetime
 
@@ -98,7 +98,7 @@ async def unsubscribe(
     return {"message": "Unsubscribed successfully"}
 
 
-@router.get("/subscribers", response_model=List[SubscriberResponse])
+@router.get("/subscribers", response_model=list[SubscriberResponse])
 async def list_subscribers(
     skip: int = 0,
     limit: int = 100,
@@ -107,7 +107,7 @@ async def list_subscribers(
 ):
     result = await db.execute(
         select(NewsletterSubscriber)
-        .where(NewsletterSubscriber.is_active == True)
+        .where(NewsletterSubscriber.is_active)
         .order_by(NewsletterSubscriber.created_at.desc())
         .offset(skip)
         .limit(limit)
@@ -123,7 +123,7 @@ async def send_newsletter(
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
     result = await db.execute(
-        select(NewsletterSubscriber).where(NewsletterSubscriber.is_active == True)
+        select(NewsletterSubscriber).where(NewsletterSubscriber.is_active)
     )
     subscribers = result.scalars().all()
 
@@ -178,7 +178,7 @@ async def get_newsletter_stats(
 ):
     result = await db.execute(
         select(func.count(NewsletterSubscriber.id))
-        .where(NewsletterSubscriber.is_active == True)
+        .where(NewsletterSubscriber.is_active)
     )
     total = result.scalar() or 0
     return NewsletterStats(total_subscribers=total)

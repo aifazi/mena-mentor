@@ -1,16 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete as sa_delete, update as sa_update
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List, Dict
 from uuid import UUID
-from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import select
+from sqlalchemy import update as sa_update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import require_role
 from app.models.customization import CustomFieldDefinition, CustomFieldValue, PipelineStage
-from app.models.organization import Organization, OrganizationModule, Module
+from app.models.organization import Module, Organization, OrganizationModule
+from app.models.user import User
 
 router = APIRouter()
 
@@ -19,7 +21,7 @@ router = APIRouter()
 
 class FieldDefOut(BaseModel):
     id: str
-    organization_id: Optional[str] = None
+    organization_id: str | None = None
     entity_type: str
     key: str
     label: str
@@ -29,7 +31,7 @@ class FieldDefOut(BaseModel):
     visible_to: str = "all"
     order: int = 0
     is_active: bool = True
-    created_at: Optional[str] = None
+    created_at: str | None = None
 
     class Config:
         from_attributes = True
@@ -47,13 +49,13 @@ class FieldDefCreate(BaseModel):
 
 
 class FieldDefUpdate(BaseModel):
-    label: Optional[str] = None
-    field_type: Optional[str] = None
-    options: Optional[list] = None
-    required: Optional[bool] = None
-    visible_to: Optional[str] = None
-    order: Optional[int] = None
-    is_active: Optional[bool] = None
+    label: str | None = None
+    field_type: str | None = None
+    options: list | None = None
+    required: bool | None = None
+    visible_to: str | None = None
+    order: int | None = None
+    is_active: bool | None = None
 
 
 FIELD_TYPES = {"text", "number", "boolean", "select", "multi_select", "date"}
@@ -78,8 +80,8 @@ def _field_out(f: CustomFieldDefinition) -> dict:
 
 @router.get("/custom-fields")
 async def list_custom_fields(
-    entity_type: Optional[str] = None,
-    organization_id: Optional[str] = None,
+    entity_type: str | None = None,
+    organization_id: str | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
@@ -224,7 +226,7 @@ async def get_entity_field_values(
     defs = await db.execute(
         select(CustomFieldDefinition).where(
             CustomFieldDefinition.entity_type == entity_type,
-            CustomFieldDefinition.is_active == True,
+            CustomFieldDefinition.is_active,
         ).order_by(CustomFieldDefinition.order)
     )
     field_map = {str(d.id): {"key": d.key, "label": d.label, "field_type": d.field_type} for d in defs.scalars().all()}
@@ -288,10 +290,10 @@ class StageOut(BaseModel):
     key: str
     label: str
     order: int = 0
-    color: Optional[str] = None
+    color: str | None = None
     is_terminal: bool = False
     is_default: bool = False
-    created_at: Optional[str] = None
+    created_at: str | None = None
 
     class Config:
         from_attributes = True
@@ -303,17 +305,17 @@ class StageCreate(BaseModel):
     key: str
     label: str
     order: int = 0
-    color: Optional[str] = None
+    color: str | None = None
     is_terminal: bool = False
     is_default: bool = False
 
 
 class StageUpdate(BaseModel):
-    label: Optional[str] = None
-    order: Optional[int] = None
-    color: Optional[str] = None
-    is_terminal: Optional[bool] = None
-    is_default: Optional[bool] = None
+    label: str | None = None
+    order: int | None = None
+    color: str | None = None
+    is_terminal: bool | None = None
+    is_default: bool | None = None
 
 
 def _stage_out(s: PipelineStage) -> dict:
@@ -333,7 +335,7 @@ def _stage_out(s: PipelineStage) -> dict:
 
 @router.get("/pipeline-stages")
 async def list_pipeline_stages(
-    entity_type: Optional[str] = None,
+    entity_type: str | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: "User" = Depends(require_role("admin", "super_admin")),
 ):
@@ -435,14 +437,14 @@ BRANDING_KEYS = {"logo_url", "primary_color", "secondary_color", "accent_color",
 
 
 class BrandingSettings(BaseModel):
-    logo_url: Optional[str] = None
-    primary_color: Optional[str] = None
-    secondary_color: Optional[str] = None
-    accent_color: Optional[str] = None
-    email_sender_name: Optional[str] = None
-    custom_domain: Optional[str] = None
-    favicon_url: Optional[str] = None
-    company_name: Optional[str] = None
+    logo_url: str | None = None
+    primary_color: str | None = None
+    secondary_color: str | None = None
+    accent_color: str | None = None
+    email_sender_name: str | None = None
+    custom_domain: str | None = None
+    favicon_url: str | None = None
+    company_name: str | None = None
 
 
 @router.get("/organizations/{org_id}/branding")
@@ -522,7 +524,7 @@ async def get_org_feature_flags(
     result = await db.execute(
         select(OrganizationModule).where(
             OrganizationModule.organization_id == oid,
-            OrganizationModule.enabled == True,
+            OrganizationModule.enabled,
         ).options(selectinload(OrganizationModule.module))
     )
     modules = result.scalars().all()
@@ -538,7 +540,7 @@ async def get_org_feature_flags(
 
 
 class FeatureFlagUpdate(BaseModel):
-    config: Dict[str, object] = {}
+    config: dict[str, object] = {}
 
 
 @router.put("/organizations/{org_id}/feature-flags/{module_key}")

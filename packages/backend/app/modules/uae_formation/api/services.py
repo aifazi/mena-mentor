@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel
-from typing import Optional, List
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.database import get_db
-from app.modules.uae_formation.models import Service, FreeZone
+from app.modules.uae_formation.models import FreeZone, Service
 
 router = APIRouter()
 
@@ -15,11 +15,11 @@ class ServiceResponse(BaseModel):
     id: str
     name: str
     category: str
-    description: Optional[str]
-    price: Optional[float]
+    description: str | None
+    price: float | None
     vat_applicable: bool
-    estimated_timeline: Optional[str]
-    inclusions: Optional[List[str]]
+    estimated_timeline: str | None
+    inclusions: list[str] | None
     is_active: bool
 
     class Config:
@@ -30,21 +30,21 @@ class FreeZoneResponse(BaseModel):
     id: str
     name: str
     emirate: str
-    requirements: Optional[str]
-    setup_fees: Optional[float]
-    annual_fees: Optional[float]
-    features: Optional[List[str]]
+    requirements: str | None
+    setup_fees: float | None
+    annual_fees: float | None
+    features: list[str] | None
 
     class Config:
         from_attributes = True
 
 
-@router.get("/", response_model=List[ServiceResponse])
+@router.get("/", response_model=list[ServiceResponse])
 async def list_services(
-    category: Optional[str] = None,
+    category: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(Service).where(Service.is_active == True)
+    query = select(Service).where(Service.is_active)
     if category:
         query = query.where(Service.category == category)
     result = await db.execute(query)
@@ -52,12 +52,12 @@ async def list_services(
     return services
 
 
-@router.get("/free-zones", response_model=List[FreeZoneResponse])
+@router.get("/free-zones", response_model=list[FreeZoneResponse])
 async def list_free_zones(
-    emirate: Optional[str] = None,
+    emirate: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(FreeZone).where(FreeZone.is_active == True)
+    query = select(FreeZone).where(FreeZone.is_active)
     if emirate:
         query = query.where(FreeZone.emirate == emirate)
     result = await db.execute(query)

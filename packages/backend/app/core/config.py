@@ -1,6 +1,5 @@
-import re
+
 from pydantic_settings import BaseSettings
-from typing import List
 
 
 class Settings(BaseSettings):
@@ -9,17 +8,17 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
     DB_ECHO: bool = False
-    
+
     # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:3001", "http://localhost:8000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:3001", "http://localhost:8000"]
     CORS_ORIGIN_REGEX: str = r"https?://[^/]+(:\d+)?$"
-    
+
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/mena_mentor"
-    
+
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
-    
+
     # JWT
     SECRET_KEY: str = "your-secret-key-min-32-characters-long"
     JWT_ALGORITHM: str = "HS256"
@@ -32,7 +31,7 @@ class Settings(BaseSettings):
     MICROSOFT_CLIENT_SECRET: str = ""
     OAUTH_REDIRECT_BASE_URL: str = "http://localhost:8001"
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
-    
+
     # Storage (S3)
     S3_BUCKET: str = "mena-mentor-documents"
     S3_REGION: str = "us-east-1"
@@ -40,7 +39,7 @@ class Settings(BaseSettings):
     AWS_ACCESS_KEY_ID: str = "minioadmin"
     AWS_SECRET_ACCESS_KEY: str = "minioadmin"
     S3_PATH_STYLE: bool = True
-    
+
     # Email (SMTP)
     SMTP_HOST: str = "mailpit"
     SMTP_PORT: int = 1025
@@ -48,16 +47,16 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@menamentor.com"
     SMTP_USE_TLS: bool = False
-    
+
     # SMS (Textbelt for dev, configurable for prod)
     TEXTBELT_API_KEY: str = ""
     SMS_PROVIDER: str = "textbelt"
-    
+
     # Search
     TYPESENSE_HOST: str = "localhost"
     TYPESENSE_PORT: int = 8108
     TYPESENSE_API_KEY: str = ""
-    
+
     # Cookies
     COOKIE_DOMAIN: str = ""
     COOKIE_SECURE: bool = False  # set to True in production via .env
@@ -65,7 +64,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_COOKIE_NAME: str = "access_token"
     REFRESH_TOKEN_COOKIE_NAME: str = "refresh_token"
     CSRF_COOKIE_NAME: str = "csrf_token"
-    
+
     # Jitsi Meeting
     JITSI_APP_SECRET: str = "your-secret-key-min-32-characters-long"
     JITSI_URL: str = "https://localhost:8443"
@@ -81,7 +80,7 @@ class Settings(BaseSettings):
 
     # Sentry
     SENTRY_DSN: str = ""
-    
+
     class Config:
         env_file = ".env"
         case_sensitive = True

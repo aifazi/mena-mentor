@@ -1,11 +1,10 @@
-from typing import Optional, List
-from uuid import UUID
 from datetime import date, datetime
+from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
-from app.models.accounting import JournalEntry, JournalEntryLine, ChartOfAccount
+from app.models.accounting import ChartOfAccount, JournalEntry, JournalEntryLine
 
 
 class LedgerError(Exception):
@@ -18,12 +17,12 @@ class LedgerService:
     async def post_entry(
         db: AsyncSession,
         organization_id: UUID,
-        lines: List[dict],
-        entry_date: Optional[date] = None,
-        source_type: Optional[str] = None,
-        source_id: Optional[UUID] = None,
-        memo: Optional[str] = None,
-        reference: Optional[str] = None,
+        lines: list[dict],
+        entry_date: date | None = None,
+        source_type: str | None = None,
+        source_id: UUID | None = None,
+        memo: str | None = None,
+        reference: str | None = None,
     ) -> JournalEntry:
         """Create and post a double-entry journal entry.
 
@@ -34,8 +33,8 @@ class LedgerService:
         if not lines:
             raise LedgerError("Journal entry must have at least one line.")
 
-        total_debit = sum(float(l.get("debit", 0) or 0) for l in lines)
-        total_credit = sum(float(l.get("credit", 0) or 0) for l in lines)
+        total_debit = sum(float(line.get("debit", 0) or 0) for line in lines)
+        total_credit = sum(float(line.get("credit", 0) or 0) for line in lines)
 
         if abs(total_debit - total_credit) > 0.001:
             raise LedgerError(
@@ -90,7 +89,7 @@ class LedgerService:
         db: AsyncSession,
         account_id: UUID,
         organization_id: UUID,
-        as_of: Optional[date] = None,
+        as_of: date | None = None,
     ) -> float:
         """Return the net balance for a single account (debits - credits)."""
         query = select(
@@ -101,7 +100,7 @@ class LedgerService:
         ).where(
             JournalEntryLine.account_id == account_id,
             JournalEntry.organization_id == organization_id,
-            JournalEntry.is_posted == True,
+            JournalEntry.is_posted,
         )
         if as_of:
             query = query.where(JournalEntry.entry_date <= as_of)
@@ -112,7 +111,7 @@ class LedgerService:
     async def trial_balance(
         db: AsyncSession,
         organization_id: UUID,
-        as_of: Optional[date] = None,
+        as_of: date | None = None,
     ) -> list:
         """Return account balances for trial balance report."""
         query = select(
@@ -123,7 +122,7 @@ class LedgerService:
             JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id
         ).where(
             JournalEntry.organization_id == organization_id,
-            JournalEntry.is_posted == True,
+            JournalEntry.is_posted,
         )
         if as_of:
             query = query.where(JournalEntry.entry_date <= as_of)
@@ -164,7 +163,7 @@ class LedgerService:
             ChartOfAccount, ChartOfAccount.id == JournalEntryLine.account_id
         ).where(
             JournalEntry.organization_id == organization_id,
-            JournalEntry.is_posted == True,
+            JournalEntry.is_posted,
             JournalEntry.entry_date.between(from_date, to_date),
             ChartOfAccount.type.in_(["revenue", "expense"]),
         ).group_by(ChartOfAccount.type)

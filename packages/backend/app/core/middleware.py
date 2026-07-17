@@ -1,10 +1,12 @@
 import secrets
 import time
-from starlette.types import ASGIApp, Receive, Scope, Send
-from starlette.responses import JSONResponse
+import uuid
 
-from app.core.csrf import CSRF_HEADER_NAME
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
 from app.core.config import settings
+from app.core.csrf import CSRF_HEADER_NAME
 
 
 class SecurityHeadersMiddleware:
@@ -16,15 +18,37 @@ class SecurityHeadersMiddleware:
             await self.app(scope, receive, send)
             return
 
+        # Generate CSP nonce for this request
+        nonce = secrets.token_urlsafe(16)
+        scope.setdefault("state", {})["csp_nonce"] = nonce
+
+        csp_policy = (
+            "default-src 'self'; "
+            "script-src 'self' 'nonce-{nonce}' 'strict-dynamic'; "
+            "style-src 'self' 'nonce-{nonce}'; "
+            "img-src 'self' data: https:; "
+            "font-src 'self' data:; "
+            "connect-src 'self' https://*.supabase.co wss://*.supabase.co; "
+            "frame-ancestors 'none'; "
+            "form-action 'self'; "
+            "base-uri 'self'; "
+            "object-src 'none'"
+        ).format(nonce=nonce)
+
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 headers.append((b"x-content-type-options", b"nosniff"))
                 headers.append((b"x-frame-options", b"DENY"))
                 headers.append((b"x-xss-protection", b"1; mode=block"))
-                headers.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
-                headers.append((b"content-security-policy", b"default-src 'self'"))
-                headers.append((b"referrer-policy", b"strict-origin-when-cross-origin"))
+                headers.append(
+                    (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
+                )
+                headers.append((b"content-security-policy", csp_policy.encode()))
+                headers.append(
+                    (b"referrer-policy", b"strict-origin-when-cross-origin")
+                )
+                headers.append((b"permissions-policy", b"camera=(), microphone=(), geolocation=()"))
                 message["headers"] = headers
             await send(message)
 
@@ -52,6 +76,73 @@ class TimingMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_wrapper)
+
+
+class RequestIDMiddleware:
+    """Adds correlation ID to request state and response headers."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request_id = scope.get("headers", [])
+        request_id = next(
+            (
+                v.decode()
+                for k, v in request_id
+                if k.decode().lower() == "x-request-id"
+            ),
+            None,
+        )
+        if not request_id:
+            request_id = uuid.uuid4().hex[:16]
+
+        scope.setdefault("state", {})["request_id"] = request_id
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.append((b"x-request-id", request_id.encode()))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
+class RequestSizeLimitMiddleware:
+    """Limits request body size to prevent DoS."""
+
+    def __init__(self, app: ASGIApp, max_size: int = 10 * 1024 * 1024) -> None:  # 10MB
+        self.app = app
+        self.max_size = max_size
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        received_size = 0
+
+        async def receive_wrapper():
+            nonlocal received_size
+            message = await receive()
+            if message["type"] == "http.request":
+                body = message.get("body", b"")
+                received_size += len(body)
+                if received_size > self.max_size:
+                    response = JSONResponse(
+                        status_code=413,
+                        content={"detail": "Request entity too large"},
+                    )
+                    await response(scope, receive, send)
+                    return
+            return message
+
+        await self.app(scope, receive_wrapper, send)
 
 
 class CSRFMiddleware:

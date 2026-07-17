@@ -1,8 +1,8 @@
-import smtplib
 import logging
-from email.mime.text import MIMEText
+import smtplib
 from email.mime.multipart import MIMEMultipart
-from typing import Optional
+from email.mime.text import MIMEText
+
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.models.email_log import EmailLog
 
 logger = logging.getLogger(__name__)
 
-_httpx_client: Optional[httpx.AsyncClient] = None
+_httpx_client: httpx.AsyncClient | None = None
 
 def _get_http() -> httpx.AsyncClient:
     global _httpx_client
@@ -24,9 +24,9 @@ async def send_email(
     to: str,
     subject: str,
     body: str,
-    html: Optional[str] = None,
+    html: str | None = None,
     category: str = "transactional",
-    db: Optional[AsyncSession] = None,
+    db: AsyncSession | None = None,
 ) -> bool:
     """Send email via SMTP (works with Mailpit in dev, real SMTP in prod)."""
     try:

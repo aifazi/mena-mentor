@@ -1,0 +1,81 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    groups:
+      dev-dependencies:
+        patterns:
+          - "@types/*"
+          - "eslint*"
+          - "prettier*"
+          - "typescript*"
+          - "vitest*"
+          - "@vitest/*"
+          - "@testing-library/*"
+      dependencies:
+        patterns:
+          - "react*"
+          - "next*"
+          - "tailwind*"
+          - "radix*"
+          - "axios*"
+          - "zustand*"
+          - "tanstack/*"
+          - "framer-motion*"
+          - "lucide-react*"
+          - "date-fns*"
+          - "zod*"
+          - "clsx*"
+          - "tailwind-merge*"
+          - "tailwindcss-radix*"
+          - "class-variance-authority*"
+          - "react-hook-form*"
+          - "@hookform/resolvers*"
+          - "@radix-ui/*"
+          - "qrcode*"
+          - "@types/qrcode*"
+          - "jwt-decode*"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "npm"
+
+  - package-ecosystem: "pip"
+    directory: "/packages/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    groups:
+      dev-dependencies:
+        patterns:
+          - "pytest*"
+          - "ruff*"
+      dependencies:
+        patterns:
+          - "fastapi*"
+          - "uvicorn*"
+          - "sqlalchemy*"
+          - "asyncpg*"
+          - "alembic*"
+          - "redis*"
+          - "python-jose*"
+          - "bcrypt*"
+          - "slowapi*"
+          - "pyotp*"
+          - "pydantic*"
+          - "email-validator*"
+          - "httpx*"
+          - "boto3*"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "python"

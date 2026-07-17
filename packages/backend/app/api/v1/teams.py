@@ -1,16 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import require_permission
-from app.models.user import User
 from app.models.employee import Employee
 from app.models.team import Team, team_members
+from app.models.user import User
 
 router = APIRouter()
 
@@ -18,9 +18,9 @@ router = APIRouter()
 class TeamOut(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
-    lead_id: Optional[str] = None
-    lead_name: Optional[str] = None
+    description: str | None = None
+    lead_id: str | None = None
+    lead_name: str | None = None
     member_count: int = 0
     created_at: datetime
 
@@ -29,16 +29,16 @@ class TeamOut(BaseModel):
 
 class TeamCreate(BaseModel):
     name: str
-    description: Optional[str] = None
-    lead_id: Optional[UUID] = None
-    member_ids: List[UUID] = []
+    description: str | None = None
+    lead_id: UUID | None = None
+    member_ids: list[UUID] = []
 
 class TeamMemberOut(BaseModel):
     id: str
     employee_code: str
     full_name: str
-    email: Optional[str] = None
-    phone: Optional[str] = None
+    email: str | None = None
+    phone: str | None = None
 
 
 @router.get("/teams")

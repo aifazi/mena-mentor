@@ -1,7 +1,7 @@
+
 from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, EmailStr
-from typing import Optional, List
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.lead import Lead
@@ -17,7 +17,7 @@ class WizardSubmission(BaseModel):
     number_of_employees_planned: int
     visa_required: str
     office_requirement: str
-    preferred_emirate: Optional[str] = None
+    preferred_emirate: str | None = None
     budget_range: str
     target_timeline: str
     full_name: str
@@ -29,9 +29,9 @@ class WizardSubmission(BaseModel):
 class WizardRecommendation(BaseModel):
     setup_type: str
     explanation: str
-    recommended_free_zones: Optional[List[dict]] = None
+    recommended_free_zones: list[dict] | None = None
     estimated_investment: dict
-    required_documents: List[str]
+    required_documents: list[str]
     next_step: str
 
 

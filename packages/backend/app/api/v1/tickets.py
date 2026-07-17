@@ -1,19 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
-from app.models.user import User
 from app.models.customer import Customer
+from app.models.customization import PipelineStage
 from app.models.employee import Employee
 from app.models.ticket import Ticket, TicketMessage
-from app.models.customization import PipelineStage
+from app.models.user import User
 
 router = APIRouter()
 
@@ -29,8 +28,21 @@ async def get_ticket_statuses(db: AsyncSession) -> list:
     result = await db.execute(query)
     stages = result.scalars().all()
     if stages:
-        return [{"key": s.key, "label": s.label, "color": s.color, "is_terminal": s.is_terminal, "is_default": s.is_default} for s in stages]
-    return [{"key": s, "label": s.replace("_", " ").title(), "color": None, "is_terminal": s == "closed", "is_default": s == "open"} for s in DEFAULT_TICKET_STATUSES]
+        return [
+            {
+                "key": s.key, "label": s.label, "color": s.color,
+                "is_terminal": s.is_terminal, "is_default": s.is_default,
+            }
+            for s in stages
+        ]
+    return [
+        {
+            "key": s, "label": s.replace("_", " ").title(),
+            "color": None, "is_terminal": s == "closed",
+            "is_default": s == "open",
+        }
+        for s in DEFAULT_TICKET_STATUSES
+    ]
 
 
 async def _gen_ticket_number(db: AsyncSession) -> str:
@@ -65,7 +77,7 @@ def _ticket_out(t: Ticket, customer_name: str = None, assignee_name: str = None,
 
 class TicketCreate(BaseModel):
     subject: str
-    description: Optional[str] = None
+    description: str | None = None
     category: str = "general"
     priority: str = "medium"
 
@@ -76,7 +88,7 @@ class TicketRespond(BaseModel):
 
 
 class TicketAssign(BaseModel):
-    assigned_to: Optional[UUID] = None
+    assigned_to: UUID | None = None
 
 
 class TicketStatusUpdate(BaseModel):
@@ -85,12 +97,12 @@ class TicketStatusUpdate(BaseModel):
 
 @router.get("/")
 async def list_tickets(
-    status: Optional[str] = None,
-    category: Optional[str] = None,
-    priority: Optional[str] = None,
-    assigned_to: Optional[UUID] = None,
-    customer_id: Optional[UUID] = None,
-    search: Optional[str] = Query(None),
+    status: str | None = None,
+    category: str | None = None,
+    priority: str | None = None,
+    assigned_to: UUID | None = None,
+    customer_id: UUID | None = None,
+    search: str | None = Query(None),
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),

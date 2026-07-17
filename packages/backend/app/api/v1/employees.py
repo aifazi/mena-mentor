@@ -1,18 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
-from datetime import date, datetime
 import secrets
+from datetime import date, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_role, require_permission, get_current_user
-from app.models.user import User
+from app.core.security import get_password_hash, require_permission
 from app.models.employee import Department, Designation, Employee
-from app.models.organization import Organization
+from app.models.role import Role
+from app.models.user import User
 
 router = APIRouter()
 
@@ -21,9 +21,9 @@ router = APIRouter()
 class DepartmentOut(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
-    head_id: Optional[str] = None
-    head_name: Optional[str] = None
+    description: str | None = None
+    head_id: str | None = None
+    head_name: str | None = None
     employee_count: int = 0
     created_at: datetime
 
@@ -32,16 +32,16 @@ class DepartmentOut(BaseModel):
 
 class DepartmentCreate(BaseModel):
     name: str
-    description: Optional[str] = None
-    head_id: Optional[UUID] = None
+    description: str | None = None
+    head_id: UUID | None = None
 
 class DesignationOut(BaseModel):
     id: str
     title: str
     department_id: str
-    department_name: Optional[str] = None
+    department_name: str | None = None
     grade: int
-    description: Optional[str] = None
+    description: str | None = None
     created_at: datetime
 
     class Config:
@@ -51,43 +51,43 @@ class DesignationCreate(BaseModel):
     title: str
     department_id: UUID
     grade: int = 0
-    description: Optional[str] = None
+    description: str | None = None
 
 class EmployeeOut(BaseModel):
     id: str
     employee_code: str
-    user_id: Optional[str] = None
+    user_id: str | None = None
     full_name: str
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    department_id: Optional[str] = None
-    department_name: Optional[str] = None
-    designation_id: Optional[str] = None
-    designation_title: Optional[str] = None
-    reporting_to_id: Optional[str] = None
-    reporting_to_name: Optional[str] = None
+    email: str | None = None
+    phone: str | None = None
+    department_id: str | None = None
+    department_name: str | None = None
+    designation_id: str | None = None
+    designation_title: str | None = None
+    reporting_to_id: str | None = None
+    reporting_to_name: str | None = None
     employment_type: str
-    joining_date: Optional[date] = None
-    exit_date: Optional[date] = None
+    joining_date: date | None = None
+    exit_date: date | None = None
     status: str
-    salary: Optional[float] = None
+    salary: float | None = None
     currency: str
-    bank_name: Optional[str] = None
-    bank_account: Optional[str] = None
-    bank_routing: Optional[str] = None
-    emergency_contact_name: Optional[str] = None
-    emergency_contact_phone: Optional[str] = None
-    emergency_contact_relation: Optional[str] = None
-    nationality: Optional[str] = None
-    passport_number: Optional[str] = None
-    passport_expiry: Optional[date] = None
-    visa_status: Optional[str] = None
-    visa_expiry: Optional[date] = None
-    visa_type: Optional[str] = None
-    contract_document: Optional[str] = None
-    passport_copy: Optional[str] = None
-    visa_copy: Optional[str] = None
-    other_documents: Optional[str] = None
+    bank_name: str | None = None
+    bank_account: str | None = None
+    bank_routing: str | None = None
+    emergency_contact_name: str | None = None
+    emergency_contact_phone: str | None = None
+    emergency_contact_relation: str | None = None
+    nationality: str | None = None
+    passport_number: str | None = None
+    passport_expiry: date | None = None
+    visa_status: str | None = None
+    visa_expiry: date | None = None
+    visa_type: str | None = None
+    contract_document: str | None = None
+    passport_copy: str | None = None
+    visa_copy: str | None = None
+    other_documents: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -95,30 +95,30 @@ class EmployeeOut(BaseModel):
         from_attributes = True
 
 class EmployeeCreate(BaseModel):
-    user_id: Optional[UUID] = None
+    user_id: UUID | None = None
     full_name: str
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    department_id: Optional[UUID] = None
-    designation_id: Optional[UUID] = None
-    reporting_to_id: Optional[UUID] = None
+    email: str | None = None
+    phone: str | None = None
+    department_id: UUID | None = None
+    designation_id: UUID | None = None
+    reporting_to_id: UUID | None = None
     employment_type: str = "full_time"
-    joining_date: Optional[date] = None
+    joining_date: date | None = None
     status: str = "active"
-    salary: Optional[float] = None
+    salary: float | None = None
     currency: str = "AED"
-    bank_name: Optional[str] = None
-    bank_account: Optional[str] = None
-    bank_routing: Optional[str] = None
-    emergency_contact_name: Optional[str] = None
-    emergency_contact_phone: Optional[str] = None
-    emergency_contact_relation: Optional[str] = None
-    nationality: Optional[str] = None
-    passport_number: Optional[str] = None
-    passport_expiry: Optional[date] = None
-    visa_status: Optional[str] = None
-    visa_expiry: Optional[date] = None
-    visa_type: Optional[str] = None
+    bank_name: str | None = None
+    bank_account: str | None = None
+    bank_routing: str | None = None
+    emergency_contact_name: str | None = None
+    emergency_contact_phone: str | None = None
+    emergency_contact_relation: str | None = None
+    nationality: str | None = None
+    passport_number: str | None = None
+    passport_expiry: date | None = None
+    visa_status: str | None = None
+    visa_expiry: date | None = None
+    visa_type: str | None = None
 
 
 async def _gen_employee_code(db: AsyncSession, org_id: UUID) -> str:
@@ -302,7 +302,7 @@ async def delete_department(
 
 @router.get("/designations")
 async def list_designations(
-    department_id: Optional[UUID] = None,
+    department_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("employees:view")),
 ):
@@ -410,10 +410,10 @@ async def delete_designation(
 
 @router.get("/employees")
 async def list_employees(
-    department_id: Optional[UUID] = None,
-    status: Optional[str] = None,
-    employment_type: Optional[str] = None,
-    search: Optional[str] = Query(None),
+    department_id: UUID | None = None,
+    status: str | None = None,
+    employment_type: str | None = None,
+    search: str | None = Query(None),
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
@@ -582,10 +582,10 @@ async def delete_employee(
 class EmployeeInviteRequest(BaseModel):
     email: str
     full_name: str
-    department_id: Optional[UUID] = None
-    designation_id: Optional[UUID] = None
+    department_id: UUID | None = None
+    designation_id: UUID | None = None
     employment_type: str = "full_time"
-    joining_date: Optional[date] = None
+    joining_date: date | None = None
 
 
 @router.post("/employees/invite", status_code=201)

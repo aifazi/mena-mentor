@@ -1,6 +1,6 @@
 import secrets
-from typing import Optional
-from fastapi import Request, HTTPException, status
+
+from fastapi import HTTPException, Request, status
 
 CSRF_HEADER_NAME = "X-CSRF-Token"
 

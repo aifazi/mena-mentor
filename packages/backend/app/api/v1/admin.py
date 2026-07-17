@@ -1,47 +1,50 @@
 import asyncio
+import hashlib
 import re
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete as sa_delete, update as sa_update
-from pydantic import BaseModel, EmailStr
-from typing import Optional, List
-from uuid import UUID
-from datetime import datetime, timedelta
 import secrets
+from datetime import datetime, timedelta
+from uuid import UUID
 
-from sqlalchemy import select, delete
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.database import get_db
-from app.core.security import require_role, require_permission, get_password_hash, verify_password, create_access_token, user_token_data
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.notifications import send_email
-from app.core.permissions import DEFAULT_ROLES, ALL_PERMISSIONS
-from app.models.user import User
-from app.models.role import Role, user_roles
-from app.models.lead import Lead
+from app.core.permissions import ALL_PERMISSIONS
+from app.core.security import (
+    create_access_token,
+    get_password_hash,
+    require_permission,
+    require_role,
+    user_token_data,
+)
 from app.models.application import Application
-from app.models.customer import Customer
-from app.models.appointment import Appointment
-from app.models.document import Document
-from app.models.invoice import Invoice, Payment
-from app.models.task import Task
-from app.models.ticket import Ticket, TicketMessage
-from app.models.journey import CustomerMilestone
-from app.models.service import Service, FreeZone
-from app.models.notification import NotificationTemplate
-from app.models.employee import Department, Designation, Employee
-from app.models.appointment import ConsultantAvailability, ConsultantBlockedDate
-from app.models.message import MessageThread, ThreadParticipant, Message
-from app.models.notification import Notification
+from app.models.appointment import Appointment, ConsultantAvailability, ConsultantBlockedDate
 from app.models.audit import AuditLog
-from app.models.lead import LeadNote
+from app.models.customer import Customer
+from app.models.document import Document
+from app.models.employee import Department, Designation, Employee
+from app.models.invoice import Invoice
+from app.models.journey import CustomerMilestone
+from app.models.lead import Lead, LeadNote
+from app.models.message import Message, MessageThread, ThreadParticipant
+from app.models.notification import Notification, NotificationTemplate
+from app.models.organization import Module, Organization, OrganizationModule
+from app.models.role import Role, user_roles
+from app.models.service import FreeZone, Service
+from app.models.task import Task
 from app.models.team import Team, team_members
-from app.models.organization import Organization, OrganizationModule, Module
-from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
+from app.models.ticket import Ticket, TicketMessage
+from app.models.user import User
+from app.models.audit import AuditLog
 from app.modules.registry import registry
-from app.models.role import user_roles
-from sqlalchemy import or_
+from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
 
 router = APIRouter()
 
@@ -101,9 +104,9 @@ async def get_dashboard_metrics(
         _count(select(func.count(Task.id)).where(Task.status.in_(["pending", "in_progress"]))),
         _count(select(func.count(Ticket.id)).where(Ticket.status.in_(["open", "in_progress", "waiting_on_customer"]))),
         _count(select(func.count(Ticket.id)).where(Ticket.created_at >= today_start)),
-        _count(select(func.count(Document.id)).where(Document.expiry_date != None, Document.expiry_date.between(now_date, in_30))),
-        _count(select(func.count(Document.id)).where(Document.expiry_date != None, Document.expiry_date.between(now_date, in_60))),
-        _count(select(func.count(Document.id)).where(Document.expiry_date != None, Document.expiry_date.between(now_date, in_90))),
+        _count(select(func.count(Document.id)).where(Document.expiry_date is not None, Document.expiry_date.between(now_date, in_30))),
+        _count(select(func.count(Document.id)).where(Document.expiry_date is not None, Document.expiry_date.between(now_date, in_60))),
+        _count(select(func.count(Document.id)).where(Document.expiry_date is not None, Document.expiry_date.between(now_date, in_90))),
         _count(select(func.count(Lead.id))),
         _count(select(func.count(Application.id))),
     )
@@ -137,7 +140,7 @@ class RoleUpdateRequest(BaseModel):
 
 @router.get("/users")
 async def list_users(
-    role: Optional[str] = None,
+    role: str | None = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
@@ -182,16 +185,16 @@ async def list_users(
 class CreateUserRequest(BaseModel):
     email: EmailStr
     full_name: str
-    username: Optional[str] = None
-    phone: Optional[str] = None
-    roles: List[str] = ["customer"]
+    username: str | None = None
+    phone: str | None = None
+    roles: list[str] = ["customer"]
     status: str = "active"
-    password: Optional[str] = None
+    password: str | None = None
     send_verification: bool = True
 
 
 class UserRolesRequest(BaseModel):
-    roles: List[str]
+    roles: list[str]
 
 
 class AssignOrgRequest(BaseModel):
@@ -201,17 +204,17 @@ class AssignOrgRequest(BaseModel):
 class RoleCreateRequest(BaseModel):
     name: str
     display_name: str
-    description: Optional[str] = None
-    permissions: List[str] = []
+    description: str | None = None
+    permissions: list[str] = []
 
 
 class RoleUpdateRequest2(BaseModel):
-    display_name: Optional[str] = None
-    description: Optional[str] = None
-    permissions: Optional[List[str]] = None
+    display_name: str | None = None
+    description: str | None = None
+    permissions: list[str] | None = None
 
 
-def _primary_from_names(names: List[str]) -> str:
+def _primary_from_names(names: list[str]) -> str:
     from app.models.user import PRIMARY_ROLE_ORDER
 
     for r in PRIMARY_ROLE_ORDER:
@@ -220,7 +223,7 @@ def _primary_from_names(names: List[str]) -> str:
     return names[0] if names else "customer"
 
 
-async def _resolve_roles(db: AsyncSession, role_names: List[str]) -> List[Role]:
+async def _resolve_roles(db: AsyncSession, role_names: list[str]) -> list[Role]:
     role_names = [r for r in (role_names or []) if r]
     if not role_names:
         return []
@@ -236,7 +239,7 @@ async def _resolve_roles(db: AsyncSession, role_names: List[str]) -> List[Role]:
     return found
 
 
-async def _set_user_roles(db: AsyncSession, user: User, role_names: List[str]) -> None:
+async def _set_user_roles(db: AsyncSession, user: User, role_names: list[str]) -> None:
     roles = await _resolve_roles(db, role_names)
     await db.execute(delete(user_roles).where(user_roles.c.user_id == user.id))
     for r in roles:
@@ -282,12 +285,18 @@ async def create_user(
             )
 
     placeholder = secrets.token_urlsafe(32)
+    if data.password:
+        raw_password = data.password
+        password_hash_val = get_password_hash(data.password)
+    else:
+        raw_password = placeholder
+        password_hash_val = get_password_hash(placeholder)
     roles = await _resolve_roles(db, data.roles)
     primary = _primary_from_names(data.roles)
 
     user = User(
         email=data.email,
-        password_hash=get_password_hash(placeholder),
+        password_hash=password_hash_val,
         full_name=data.full_name,
         username=data.username.strip().lower() if data.username else None,
         phone=data.phone.strip() if data.phone else None,
@@ -509,12 +518,12 @@ async def assign_user_organization(
 # ── Admin User Profile Management ─────────────────
 
 class AdminUserProfileUpdate(BaseModel):
-    full_name: Optional[str] = None
-    username: Optional[str] = None
-    phone: Optional[str] = None
-    email: Optional[str] = None
-    status: Optional[str] = None
-    password: Optional[str] = None
+    full_name: str | None = None
+    username: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    status: str | None = None
+    password: str | None = None
 
 
 async def _check_unique_user_field(db: AsyncSession, field: str, value: str, exclude_id: UUID) -> None:
@@ -578,8 +587,8 @@ async def get_admin_user_profile(
     if customer_id:
         leads = (await db.execute(select(Lead).where(Lead.customer_id == customer_id))).scalars().all()
         lead_stats["total"] = len(leads)
-        for l in leads:
-            lead_stats["stages"][l.stage] = lead_stats["stages"].get(l.stage, 0) + 1
+        for lead in leads:
+            lead_stats["stages"][lead.stage] = lead_stats["stages"].get(lead.stage, 0) + 1
 
     # Recent messages (threads)
     recent_threads = []
@@ -1134,8 +1143,8 @@ async def get_organization_detail(org_id: str, db: AsyncSession = Depends(get_db
 
 class AdminCreateOrganization(BaseModel):
     name: str
-    slug: Optional[str] = None
-    logo_url: Optional[str] = None
+    slug: str | None = None
+    logo_url: str | None = None
 
 
 @router.post("/organizations", status_code=status.HTTP_201_CREATED)
@@ -1176,7 +1185,7 @@ async def create_organization(
     await db.flush()
 
     # Clone system roles as org-scoped editable copies
-    system_roles = await db.execute(select(Role).where(Role.is_system == True))
+    system_roles = await db.execute(select(Role).where(Role.is_system))
     for sr in system_roles.scalars().all():
         clone = Role(
             name=sr.name,
@@ -1202,11 +1211,11 @@ async def create_organization(
 
 
 class AdminOrganizationUpdate(BaseModel):
-    name: Optional[str] = None
-    slug: Optional[str] = None
-    logo_url: Optional[str] = None
-    settings: Optional[dict] = None
-    status: Optional[str] = None
+    name: str | None = None
+    slug: str | None = None
+    logo_url: str | None = None
+    settings: dict | None = None
+    status: str | None = None
 
 
 @router.put("/organizations/{org_id}")
@@ -1260,17 +1269,17 @@ async def update_organization(
 
 
 class AdminCustomerUpdate(BaseModel):
-    full_name: Optional[str] = None
-    preferred_contact_method: Optional[str] = None
-    preferred_contact_time: Optional[str] = None
-    account_manager_id: Optional[str] = None
+    full_name: str | None = None
+    preferred_contact_method: str | None = None
+    preferred_contact_time: str | None = None
+    account_manager_id: str | None = None
 
 
 @router.get("/customers")
 async def list_admin_customers(
-    search: Optional[str] = None,
-    status: Optional[str] = None,
-    account_manager_id: Optional[str] = None,
+    search: str | None = None,
+    status: str | None = None,
+    account_manager_id: str | None = None,
     skip: int = 0,
     limit: int = 25,
     db: AsyncSession = Depends(get_db),
@@ -1499,7 +1508,7 @@ async def list_admin_org_modules(
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found.")
 
-    all_modules = await db.execute(select(Module).where(Module.is_active == True))
+    all_modules = await db.execute(select(Module).where(Module.is_active))
     all_modules = all_modules.scalars().all()
 
     enabled_result = await db.execute(
@@ -1554,7 +1563,7 @@ async def toggle_admin_org_module(
                 enabled_result = await db.execute(
                     select(Module.key).join(OrganizationModule, OrganizationModule.module_id == Module.id).where(
                         OrganizationModule.organization_id == oid,
-                        OrganizationModule.enabled == True,
+                        OrganizationModule.enabled,
                     )
                 )
                 enabled_key_set = set(r[0] for r in enabled_result.all())
@@ -1588,7 +1597,7 @@ async def get_admin_org_usage(
     employee_count = (await db.execute(select(func.count()).select_from(Employee).where(Employee.organization_id == oid))).scalar()
     module_count = (await db.execute(
         select(func.count()).select_from(OrganizationModule).where(
-            OrganizationModule.organization_id == oid, OrganizationModule.enabled == True
+            OrganizationModule.organization_id == oid, OrganizationModule.enabled
         )
     )).scalar()
     last_activity = None
@@ -1609,6 +1618,7 @@ async def get_admin_org_usage(
 @router.post("/organizations/{org_id}/suspend")
 async def suspend_organization(
     org_id: str,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("super_admin")),
 ):
@@ -1622,14 +1632,29 @@ async def suspend_organization(
         raise HTTPException(status_code=404, detail="Organization not found.")
     if org.status == "suspended":
         raise HTTPException(status_code=400, detail="Organization is already suspended.")
+    old_status = org.status
     org.status = "suspended"
     await db.commit()
+    
+    # Audit log
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="suspend",
+        entity_type="organization",
+        entity_id=org.id,
+        old_values=old_status,
+        new_values="suspended",
+        ip_address=request.client.host if request.client else None,
+    ))
+    await db.commit()
+    
     return {"message": "Organization suspended", "status": org.status}
 
 
 @router.post("/organizations/{org_id}/reactivate")
 async def reactivate_organization(
     org_id: str,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("super_admin")),
 ):
@@ -1643,6 +1668,117 @@ async def reactivate_organization(
         raise HTTPException(status_code=404, detail="Organization not found.")
     if org.status != "suspended":
         raise HTTPException(status_code=400, detail="Organization is not currently suspended.")
+    old_status = org.status
     org.status = "active"
     await db.commit()
+    
+    # Audit log
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="reactivate",
+        entity_type="organization",
+        entity_id=org.id,
+        old_values=old_status,
+        new_values="active",
+        ip_address=request.client.host if request.client else None,
+    ))
+    await db.commit()
+    
     return {"message": "Organization reactivated", "status": org.status}
+
+
+# ── Audit Logs ──────────────────────────────────────
+
+
+class AuditLogOut(BaseModel):
+    id: str
+    user_id: str | None
+    action: str
+    entity_type: str
+    entity_id: str | None
+    old_values: str | None
+    new_values: str | None
+    ip_address: str | None
+    user_agent: str | None
+    created_at: str
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/audit-logs", response_model=list[AuditLogOut])
+async def list_audit_logs(
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    user_id: str | None = None,
+    action: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    """List audit logs with optional filters. Super-admin only."""
+    from app.models.audit import AuditLog
+
+    query = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit).offset(offset)
+
+    if entity_type:
+        query = query.where(AuditLog.entity_type == entity_type)
+    if entity_id:
+        query = query.where(AuditLog.entity_id == entity_id)
+    if user_id:
+        query = query.where(AuditLog.user_id == user_id)
+    if action:
+        query = query.where(AuditLog.action == action)
+
+    result = await db.execute(query)
+    logs = result.scalars().all()
+
+    return [
+        AuditLogOut(
+            id=str(log.id),
+            user_id=str(log.user_id) if log.user_id else None,
+            action=log.action,
+            entity_type=log.entity_type,
+            entity_id=str(log.entity_id) if log.entity_id else None,
+            old_values=log.old_values,
+            new_values=log.new_values,
+            ip_address=log.ip_address,
+            user_agent=log.user_agent,
+            created_at=log.created_at.isoformat() if log.created_at else None,
+        )
+        for log in logs
+    ]
+
+
+@router.get("/audit-logs/{log_id}", response_model=AuditLogOut)
+async def get_audit_log(
+    log_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+):
+    """Get a single audit log by ID. Super-admin only."""
+    from app.models.audit import AuditLog
+
+    try:
+        uid = UUID(log_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid log ID.")
+
+    result = await db.execute(select(AuditLog).where(AuditLog.id == uid))
+    log = result.scalar_one_or_none()
+    if not log:
+        raise HTTPException(status_code=404, detail="Audit log not found.")
+
+    return AuditLogOut(
+        id=str(log.id),
+        user_id=str(log.user_id) if log.user_id else None,
+        action=log.action,
+        entity_type=log.entity_type,
+        entity_id=str(log.entity_id) if log.entity_id else None,
+        old_values=log.old_values,
+        new_values=log.new_values,
+        ip_address=log.ip_address,
+        user_agent=log.user_agent,
+        created_at=log.created_at.isoformat() if log.created_at else None,
+    )

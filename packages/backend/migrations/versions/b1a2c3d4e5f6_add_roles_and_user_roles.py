@@ -3,8 +3,8 @@
 Revision ID: b1a2c3d4e5f6
 Revises: 80d351354ac2
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = 'b1a2c3d4e5f6'

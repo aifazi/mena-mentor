@@ -1,17 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import date, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_permission, get_current_user
-from app.models.user import User
+from app.core.security import get_current_user, require_permission
 from app.models.employee import Employee
-from app.models.leave import LeaveType, LeaveRequest
+from app.models.leave import LeaveRequest, LeaveType
+from app.models.user import User
 
 router = APIRouter()
 
@@ -19,49 +19,49 @@ router = APIRouter()
 class LeaveTypeOut(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     days_per_year: int
     carry_forward_days: int
     requires_approval: bool
-    max_consecutive_days: Optional[int] = None
-    gender_restriction: Optional[str] = None
+    max_consecutive_days: int | None = None
+    gender_restriction: str | None = None
     is_active: bool
 
 
 class LeaveTypeCreate(BaseModel):
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     days_per_year: int = 30
     carry_forward_days: int = 0
     requires_approval: bool = True
-    max_consecutive_days: Optional[int] = None
-    gender_restriction: Optional[str] = None
+    max_consecutive_days: int | None = None
+    gender_restriction: str | None = None
 
 
 class LeaveRequestOut(BaseModel):
     id: str
     employee_id: str
-    employee_name: Optional[str] = None
+    employee_name: str | None = None
     leave_type_id: str
-    leave_type_name: Optional[str] = None
+    leave_type_name: str | None = None
     start_date: date
     end_date: date
     days: int
-    reason: Optional[str] = None
+    reason: str | None = None
     status: str
-    approver_id: Optional[str] = None
-    approver_name: Optional[str] = None
-    approver_comment: Optional[str] = None
-    applied_at: Optional[datetime] = None
-    approved_at: Optional[datetime] = None
-    rejected_at: Optional[datetime] = None
+    approver_id: str | None = None
+    approver_name: str | None = None
+    approver_comment: str | None = None
+    applied_at: datetime | None = None
+    approved_at: datetime | None = None
+    rejected_at: datetime | None = None
 
 
 class LeaveRequestCreate(BaseModel):
     leave_type_id: UUID
     start_date: date
     end_date: date
-    reason: Optional[str] = None
+    reason: str | None = None
 
 
 class LeaveBalanceOut(BaseModel):
@@ -134,7 +134,7 @@ async def list_leave_types(
     result = await db.execute(
         select(LeaveType).where(
             LeaveType.organization_id == current_user.organization_id,
-            LeaveType.is_active == True,
+            LeaveType.is_active,
         ).order_by(LeaveType.name)
     )
     return [_leave_type_out(lt) for lt in result.scalars().all()]
@@ -198,8 +198,8 @@ async def update_leave_type(
 
 @router.get("/requests")
 async def list_leave_requests(
-    status: Optional[str] = None,
-    employee_id: Optional[UUID] = None,
+    status: str | None = None,
+    employee_id: UUID | None = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
@@ -304,7 +304,7 @@ async def create_leave_request(
 @router.put("/requests/{req_id}/approve")
 async def approve_leave_request(
     req_id: UUID,
-    comment: Optional[str] = Query(None),
+    comment: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("leave:manage")),
 ):
@@ -342,7 +342,7 @@ async def approve_leave_request(
 @router.put("/requests/{req_id}/reject")
 async def reject_leave_request(
     req_id: UUID,
-    comment: Optional[str] = Query(None),
+    comment: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("leave:manage")),
 ):
@@ -416,7 +416,7 @@ async def cancel_leave_request(
 
 @router.get("/balance")
 async def get_leave_balance(
-    employee_id: Optional[UUID] = None,
+    employee_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("leave:view")),
 ):
@@ -440,7 +440,7 @@ async def get_leave_balance(
     lt_result = await db.execute(
         select(LeaveType).where(
             LeaveType.organization_id == current_user.organization_id,
-            LeaveType.is_active == True,
+            LeaveType.is_active,
         )
     )
     leave_types = lt_result.scalars().all()

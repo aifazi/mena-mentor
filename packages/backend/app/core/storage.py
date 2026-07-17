@@ -2,6 +2,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from fastapi import UploadFile
+
 from app.core.config import settings
 
 _s3_client = None

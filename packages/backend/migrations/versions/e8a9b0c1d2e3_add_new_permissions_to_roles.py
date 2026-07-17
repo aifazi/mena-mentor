@@ -5,18 +5,16 @@ Revises: f7d6f2cbb7ed
 Create Date: 2026-07-10 10:58:00.000000
 
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import ARRAY
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'e8a9b0c1d2e3'
-down_revision: Union[str, None] = 'f7d6f2cbb7ed'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = 'f7d6f2cbb7ed'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 NEW_PERMISSIONS = [

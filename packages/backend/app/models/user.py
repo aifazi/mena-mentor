@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Boolean, Integer, DateTime, Enum, ForeignKey
+
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
-from app.models.role import Role, user_roles
+from app.models.role import user_roles
 
 PRIMARY_ROLE_ORDER = [
     "super_admin",
@@ -87,6 +88,6 @@ class RefreshToken(Base):
     device_fingerprint = Column(String(255), nullable=True)
     expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
     # Relationships
     user = relationship("User", back_populates="refresh_tokens")

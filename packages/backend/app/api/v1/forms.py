@@ -1,17 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_permission, get_current_user
-from app.models.user import User
+from app.core.security import require_permission
 from app.models.employee import Employee
 from app.models.form import FormDefinition, FormSubmission
+from app.models.user import User
 
 router = APIRouter()
 
@@ -19,31 +19,31 @@ router = APIRouter()
 class FormDefOut(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
-    module_id: Optional[str] = None
+    description: str | None = None
+    module_id: str | None = None
     schema: dict
     published: bool
     version: int
     submission_count: int = 0
-    created_at: Optional[datetime] = None
+    created_at: datetime | None = None
 
 
 class FormDefCreate(BaseModel):
     name: str
-    description: Optional[str] = None
-    module_id: Optional[UUID] = None
+    description: str | None = None
+    module_id: UUID | None = None
     schema: dict = {}
 
 
 class FormSubmissionOut(BaseModel):
     id: str
     form_definition_id: str
-    form_name: Optional[str] = None
-    employee_id: Optional[str] = None
-    employee_name: Optional[str] = None
+    form_name: str | None = None
+    employee_id: str | None = None
+    employee_name: str | None = None
     data: dict
     status: str
-    submitted_at: Optional[datetime] = None
+    submitted_at: datetime | None = None
 
 
 class FormSubmissionCreate(BaseModel):
@@ -64,7 +64,7 @@ def _fd_out(fd: FormDefinition, submission_count: int = 0) -> FormDefOut:
 
 @router.get("/definitions")
 async def list_form_definitions(
-    module_id: Optional[UUID] = None,
+    module_id: UUID | None = None,
     published_only: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("forms:view")),
@@ -77,7 +77,7 @@ async def list_form_definitions(
     if module_id:
         query = query.where(FormDefinition.module_id == module_id)
     if published_only:
-        query = query.where(FormDefinition.published == True)
+        query = query.where(FormDefinition.published)
     query = query.order_by(FormDefinition.name)
     result = await db.execute(query)
     out = []
@@ -161,7 +161,7 @@ async def publish_form_definition(
 
 @router.get("/submissions")
 async def list_form_submissions(
-    form_definition_id: Optional[UUID] = None,
+    form_definition_id: UUID | None = None,
     skip: int = 0, limit: int = 100,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("forms:view")),
@@ -203,7 +203,7 @@ async def submit_form(
         select(FormDefinition).where(
             FormDefinition.id == form_definition_id,
             FormDefinition.organization_id == current_user.organization_id,
-            FormDefinition.published == True,
+            FormDefinition.published,
         )
     )
     fd = fd_result.scalar_one_or_none()

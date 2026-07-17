@@ -1,18 +1,52 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+import redis.asyncio as redis
 
-from app.core.config import settings
-from app.core.middleware import SecurityHeadersMiddleware, CSRFMiddleware
-from app.core.org_context import OrgContextMiddleware
-from app.core.limiter import limiter
-from app.api.v1 import auth, account, customers, applications, documents, appointments, messages, leads, tasks, services, wizard, notifications, admin, reports, email_log, newsletter, employees, teams, tickets, organizations, leaves, oauth
+from app.api.v1 import (
+    account,
+    accounting,
+    admin,
+    applications,
+    appointments,
+    auth,
+    customers,
+    customization,
+    documents,
+    email_log,
+    employees,
+    forms,
+    leads,
+    leaves,
+    messages,
+    newsletter,
+    notifications,
+    oauth,
+    organizations,
+    reports,
+    services,
+    tasks,
+    teams,
+    tickets,
+    wizard,
+)
 from app.api.v1 import requests as company_requests
-from app.api.v1 import forms
-from app.api.v1 import customization
-from app.api.v1 import accounting
+from app.core.config import settings
+from app.core.limiter import limiter
+from app.core.logging import get_logger, setup_logging
+from app.core.middleware import CSRFMiddleware, RequestIDMiddleware, RequestSizeLimitMiddleware, SecurityHeadersMiddleware, TimingMiddleware
+from app.core.org_context import OrgContextMiddleware
+
+
+# Initialize structured logging
+setup_logging()
+
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -32,15 +66,31 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(429, _rate_limit_exceeded_handler)
 
+# Request ID (for tracing)
+app.add_middleware(RequestIDMiddleware)
+
+# Request size limit
+app.add_middleware(RequestSizeLimitMiddleware)
+
+# Timing header
+app.add_middleware(TimingMiddleware)
+
 # CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_origin_regex=settings.CORS_ORIGIN_REGEX,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Set-Cookie"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-CSRF-Token",
+        "X-Org-Slug",
+        "Accept",
+        "Accept-Language",
+    ],
+    expose_headers=["Set-Cookie", "X-Process-Time"],
 )
 
 # Rate Limiting
@@ -86,4 +136,28 @@ app.include_router(accounting.router, prefix="/api/v1/accounting", tags=["Accoun
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy", "environment": settings.ENVIRONMENT}
+    checks = {}
+    overall = "healthy"
+
+    # Check database
+    try:
+        engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        await engine.dispose()
+        checks["database"] = "ok"
+    except Exception as e:
+        checks["database"] = f"error: {e}"
+        overall = "degraded"
+
+    # Check Redis
+    try:
+        redis_client = redis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2)
+        await redis_client.ping()
+        await redis_client.close()
+        checks["redis"] = "ok"
+    except Exception as e:
+        checks["redis"] = f"error: {e}"
+        overall = "degraded"
+
+    return {"status": overall, "environment": settings.ENVIRONMENT, "checks": checks}

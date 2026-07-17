@@ -1,28 +1,25 @@
 import json
 import secrets
-import urllib.request
 import urllib.parse
-from typing import Optional
-from uuid import UUID
+import urllib.request
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
-from fastapi.responses import RedirectResponse, JSONResponse
-from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.security import (
     create_access_token,
     create_refresh_token,
-    user_token_data,
     get_password_hash,
+    user_token_data,
 )
-from app.models.user import User
 from app.models.oauth import OAuthIdentity
 from app.models.role import Role, user_roles
+from app.models.user import User
 
 router = APIRouter()
 
@@ -101,7 +98,7 @@ async def oauth_callback(
         )
         with urllib.request.urlopen(req) as resp:
             token_response = json.loads(resp.read())
-    except Exception as e:
+    except Exception:
         frontend_url = f"{settings.FRONTEND_URL}/login?error=oauth_failed"
         return RedirectResponse(url=frontend_url)
 
@@ -117,7 +114,7 @@ async def oauth_callback(
         )
         with urllib.request.urlopen(req) as resp:
             user_info = json.loads(resp.read())
-    except Exception as e:
+    except Exception:
         frontend_url = f"{settings.FRONTEND_URL}/login?error=oauth_failed"
         return RedirectResponse(url=frontend_url)
 

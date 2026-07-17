@@ -1,24 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel, field_serializer
-from typing import Optional, List
-from uuid import UUID
-from datetime import datetime, date, time
 import logging
-
 import uuid as uuid_lib
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
+from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from jose import jwt
+from pydantic import BaseModel, field_serializer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
-from app.core.security import get_current_user
-from app.core.notifications import send_email, send_sms
 from app.core.config import settings
-from app.models.user import User
-from app.models.customer import Customer
+from app.core.database import get_db
+from app.core.notifications import send_email, send_sms
+from app.core.security import get_current_user
 from app.models.appointment import Appointment
+from app.models.customer import Customer
+from app.models.user import User
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -136,16 +133,16 @@ async def _notify_appointment_cancelled(db: AsyncSession, appointment, reason: s
 class AppointmentResponse(BaseModel):
     id: UUID
     consultant_id: UUID
-    consultant_name: Optional[str] = None
-    customer_name: Optional[str] = None
-    service_type: Optional[str]
+    consultant_name: str | None = None
+    customer_name: str | None = None
+    service_type: str | None
     appointment_date: date
     start_time: time
     end_time: time
-    type: Optional[str]
+    type: str | None
     status: str
-    notes: Optional[str] = None
-    meeting_url: Optional[str] = None
+    notes: str | None = None
+    meeting_url: str | None = None
     created_at: datetime
 
     class Config:
@@ -172,32 +169,32 @@ class AppointmentResponse(BaseModel):
         return v.strftime("%H:%M")
 
     @field_serializer("meeting_url")
-    def serialize_meeting_url(self, v: Optional[str]) -> Optional[str]:
+    def serialize_meeting_url(self, v: str | None) -> str | None:
         return v
 
 
 class AppointmentCreate(BaseModel):
     consultant_id: UUID
-    service_type: Optional[str] = None
+    service_type: str | None = None
     appointment_date: date
     start_time: time
     end_time: time
     type: str = "video"  # video, in_person, phone
-    notes: Optional[str] = None
+    notes: str | None = None
 
 
-@router.get("/", response_model=List[AppointmentResponse])
+@router.get("/", response_model=list[AppointmentResponse])
 async def list_appointments(
-    start_date: Optional[date] = None,
-    end_date: Optional[date] = None,
-    consultant_id: Optional[UUID] = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    consultant_id: UUID | None = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Appointment)
-    
+
     if current_user.organization_id:
         query = query.where(Appointment.organization_id == current_user.organization_id)
 
@@ -207,11 +204,11 @@ async def list_appointments(
         query = query.where(Appointment.appointment_date <= end_date)
     if consultant_id:
         query = query.where(Appointment.consultant_id == consultant_id)
-    
+
     # Consultants see only their appointments
     if current_user.role == "consultant":
         query = query.where(Appointment.consultant_id == current_user.id)
-    
+
     query = query.order_by(Appointment.appointment_date, Appointment.start_time)
     result = await db.execute(query.offset(skip).limit(limit))
     appointments = result.scalars().all()
@@ -256,7 +253,7 @@ async def check_conflicts(
     appointment_date: date,
     start_time: time,
     end_time: time,
-    exclude_id: Optional[UUID] = None,
+    exclude_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -394,13 +391,13 @@ async def reschedule_appointment(
         query = query.where(Appointment.organization_id == current_user.organization_id)
     result = await db.execute(query)
     appointment = result.scalar_one_or_none()
-    
+
     if not appointment:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Appointment not found",
         )
-    
+
     appointment.appointment_date = new_date
     appointment.start_time = new_start_time
     appointment.end_time = new_end_time
@@ -414,7 +411,7 @@ async def reschedule_appointment(
 @router.put("/{appointment_id}/cancel")
 async def cancel_appointment(
     appointment_id: UUID,
-    reason: Optional[str] = None,
+    reason: str | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -423,13 +420,13 @@ async def cancel_appointment(
         query = query.where(Appointment.organization_id == current_user.organization_id)
     result = await db.execute(query)
     appointment = result.scalar_one_or_none()
-    
+
     if not appointment:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Appointment not found",
         )
-    
+
     appointment.status = "cancelled"
     appointment.cancellation_reason = reason
     appointment.updated_at = datetime.utcnow()

@@ -1,15 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel, field_serializer
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, field_serializer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.models.message import Message, MessageThread, ThreadParticipant
 from app.models.user import User
-from app.models.message import MessageThread, Message, ThreadParticipant
 
 router = APIRouter()
 
@@ -18,10 +18,10 @@ class MessageResponse(BaseModel):
     id: UUID
     sender_id: UUID
     content: str
-    file_url: Optional[str] = None
-    file_name: Optional[str] = None
+    file_url: str | None = None
+    file_name: str | None = None
     sent_at: datetime
-    read_at: Optional[datetime] = None
+    read_at: datetime | None = None
 
     class Config:
         from_attributes = True
@@ -39,7 +39,7 @@ class MessageResponse(BaseModel):
         return v.isoformat()
 
     @field_serializer("read_at")
-    def serialize_read_at(self, v: Optional[datetime]) -> Optional[str]:
+    def serialize_read_at(self, v: datetime | None) -> str | None:
         return v.isoformat() if v else None
 
 
@@ -58,11 +58,11 @@ class ParticipantInfo(BaseModel):
 
 class ThreadResponse(BaseModel):
     id: UUID
-    application_id: Optional[UUID] = None
-    lead_id: Optional[UUID] = None
+    application_id: UUID | None = None
+    lead_id: UUID | None = None
     created_at: datetime
-    last_message: Optional[MessageResponse] = None
-    participants: List[ParticipantInfo] = []
+    last_message: MessageResponse | None = None
+    participants: list[ParticipantInfo] = []
 
     class Config:
         from_attributes = True
@@ -72,11 +72,11 @@ class ThreadResponse(BaseModel):
         return str(v)
 
     @field_serializer("application_id")
-    def serialize_application_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_application_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("lead_id")
-    def serialize_lead_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_lead_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("created_at")
@@ -86,9 +86,9 @@ class ThreadResponse(BaseModel):
 
 class ThreadDetailResponse(BaseModel):
     id: UUID
-    application_id: Optional[UUID] = None
+    application_id: UUID | None = None
     created_at: datetime
-    participants: List[ParticipantInfo]
+    participants: list[ParticipantInfo]
 
     class Config:
         from_attributes = True
@@ -98,7 +98,7 @@ class ThreadDetailResponse(BaseModel):
         return str(v)
 
     @field_serializer("application_id")
-    def serialize_application_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_application_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("created_at")
@@ -107,17 +107,17 @@ class ThreadDetailResponse(BaseModel):
 
 
 class ThreadCreate(BaseModel):
-    application_id: Optional[UUID] = None
-    participant_ids: List[UUID]
+    application_id: UUID | None = None
+    participant_ids: list[UUID]
 
 
 class MessageCreate(BaseModel):
     content: str
-    file_url: Optional[str] = None
-    file_name: Optional[str] = None
+    file_url: str | None = None
+    file_name: str | None = None
 
 
-async def _get_participants_info(db: AsyncSession, thread_id: UUID) -> List[ParticipantInfo]:
+async def _get_participants_info(db: AsyncSession, thread_id: UUID) -> list[ParticipantInfo]:
     result = await db.execute(
         select(ThreadParticipant)
         .where(ThreadParticipant.thread_id == thread_id)
@@ -132,7 +132,7 @@ async def _get_participants_info(db: AsyncSession, thread_id: UUID) -> List[Part
     return infos
 
 
-@router.get("/threads", response_model=List[ThreadResponse])
+@router.get("/threads", response_model=list[ThreadResponse])
 async def list_threads(
     skip: int = 0,
     limit: int = 100,
@@ -223,7 +223,7 @@ async def get_thread(
     )
 
 
-@router.get("/threads/{thread_id}/messages", response_model=List[MessageResponse])
+@router.get("/threads/{thread_id}/messages", response_model=list[MessageResponse])
 async def get_thread_messages(
     thread_id: UUID,
     skip: int = 0,

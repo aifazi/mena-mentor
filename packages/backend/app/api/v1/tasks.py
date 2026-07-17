@@ -1,15 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.user import User
 from app.models.task import Task
+from app.models.user import User
 
 router = APIRouter()
 
@@ -17,11 +17,11 @@ router = APIRouter()
 class TaskResponse(BaseModel):
     id: str
     title: str
-    description: Optional[str]
+    description: str | None
     priority: str
     status: str
-    due_date: Optional[datetime]
-    assigned_to: Optional[str]
+    due_date: datetime | None
+    assigned_to: str | None
     created_at: datetime
 
     class Config:
@@ -30,34 +30,34 @@ class TaskResponse(BaseModel):
 
 class TaskCreate(BaseModel):
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     priority: str = "medium"
-    due_date: Optional[datetime] = None
-    assigned_to: Optional[UUID] = None
-    lead_id: Optional[UUID] = None
-    customer_id: Optional[UUID] = None
+    due_date: datetime | None = None
+    assigned_to: UUID | None = None
+    lead_id: UUID | None = None
+    customer_id: UUID | None = None
 
 
-@router.get("/", response_model=List[TaskResponse])
+@router.get("/", response_model=list[TaskResponse])
 async def list_tasks(
-    status_filter: Optional[str] = None,
-    assigned_to: Optional[UUID] = None,
+    status_filter: str | None = None,
+    assigned_to: UUID | None = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Task)
-    
+
     if status_filter:
         query = query.where(Task.status == status_filter)
     if assigned_to:
         query = query.where(Task.assigned_to == assigned_to)
-    
+
     # Users see only their assigned tasks (unless admin)
     if current_user.role not in ["admin", "super_admin"]:
         query = query.where(Task.assigned_to == current_user.id)
-    
+
     result = await db.execute(query.offset(skip).limit(limit))
     tasks = result.scalars().all()
     return tasks
@@ -81,7 +81,7 @@ async def create_task(
     )
     db.add(task)
     await db.flush()
-    
+
     return task
 
 
@@ -94,20 +94,20 @@ async def update_task(
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found",
         )
-    
+
     task.title = data.title
     task.description = data.description
     task.priority = data.priority
     task.due_date = data.due_date
     task.assigned_to = data.assigned_to
     task.updated_at = datetime.utcnow()
-    
+
     return task
 
 
@@ -120,14 +120,14 @@ async def update_task_status(
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found",
         )
-    
+
     task.status = new_status
     task.updated_at = datetime.utcnow()
-    
+
     return {"message": f"Task status updated to {new_status}"}

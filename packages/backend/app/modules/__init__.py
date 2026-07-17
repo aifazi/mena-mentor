@@ -1,4 +1,5 @@
 from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -11,7 +12,7 @@ class NavEntry(BaseModel):
     label: str
     icon: str
     route: str
-    permission: Optional[str] = None
+    permission: str | None = None
     group: str = "MAIN"
 
 
@@ -25,4 +26,4 @@ class ModuleManifest(BaseModel):
     depends_on: list[str] = []
     permissions: list[Permission] = []
     nav_entries: list[NavEntry] = []
-    seed_fn: Optional[str] = None
+    seed_fn: str | None = None

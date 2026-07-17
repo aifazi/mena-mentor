@@ -1,6 +1,6 @@
 import importlib
-import pkgutil
 import logging
+import pkgutil
 from typing import Optional
 
 from app.modules import ModuleManifest
@@ -40,7 +40,7 @@ class ModuleRegistry:
                         f"Module '{key}' depends on '{dep}' which is not registered."
                     )
 
-    def get(self, key: str) -> Optional[ModuleManifest]:
+    def get(self, key: str) -> ModuleManifest | None:
         return self._manifests.get(key)
 
     @property

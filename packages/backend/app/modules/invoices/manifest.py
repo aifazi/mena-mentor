@@ -1,4 +1,4 @@
-from app.modules import ModuleManifest, Permission, NavEntry
+from app.modules import ModuleManifest, NavEntry, Permission
 
 MODULE = ModuleManifest(
     key="invoices",

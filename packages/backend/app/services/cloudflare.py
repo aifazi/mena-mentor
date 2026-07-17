@@ -1,5 +1,5 @@
+
 import httpx
-from typing import Optional
 
 from app.core.config import settings
 
@@ -16,7 +16,7 @@ class CloudflareService:
             "Content-Type": "application/json",
         }
 
-    async def create_dns_record(self, subdomain: str, content: Optional[str] = None) -> dict:
+    async def create_dns_record(self, subdomain: str, content: str | None = None) -> dict:
         if not self.api_token or not self.zone_id:
             return {"success": False, "errors": [{"message": "Cloudflare not configured"}]}
 

@@ -1,44 +1,38 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request, UploadFile, File
-from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional
-from uuid import UUID
-from datetime import datetime, timedelta
-import secrets
 import hashlib
+import secrets
+from datetime import datetime
+from uuid import UUID
 
 import pyotp
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
+from app.core.csrf import generate_csrf_token
 from app.core.database import get_db
 from app.core.security import (
-    verify_password,
-    get_password_hash,
     create_access_token,
     create_refresh_token,
     decode_token,
     get_current_user,
+    get_password_hash,
     set_auth_cookies,
-    clear_auth_cookies,
     set_csrf_cookie,
     user_token_data,
-    require_role,
+    verify_password,
 )
-from app.models.user import User, RefreshToken
-from app.models.mfa_backup_code import MfaBackupCode
-from app.models.audit import AuditLog
-from app.models.role import Role, user_roles
-from app.models.ticket import Ticket, TicketMessage
+from app.core.storage import delete_file, ensure_bucket, get_s3_client
 from app.models.application import Application
+from app.models.audit import AuditLog
 from app.models.customer import Customer
 from app.models.lead import Lead
-from app.models.task import Task
-from app.core.csrf import generate_csrf_token
-from app.core.storage import upload_file, delete_file, get_s3_client, ensure_bucket
-from app.core.config import settings
-from sqlalchemy import select, func, or_
+from app.models.mfa_backup_code import MfaBackupCode
+from app.models.ticket import Ticket
+from app.models.user import RefreshToken, User
 
 router = APIRouter()
 
@@ -70,7 +64,7 @@ class VerifyEmailRequest(BaseModel):
 class SessionOut(BaseModel):
     id: str
     created_at: datetime
-    device_fingerprint: Optional[str] = None
+    device_fingerprint: str | None = None
 
 
 class MFAChallengeRequest(BaseModel):
@@ -81,9 +75,9 @@ class MFAChallengeRequest(BaseModel):
 # ── Profile ──────────────────────────────────────
 
 class ProfileUpdateRequest(BaseModel):
-    full_name: Optional[str] = None
-    username: Optional[str] = None
-    phone: Optional[str] = None
+    full_name: str | None = None
+    username: str | None = None
+    phone: str | None = None
 
 
 async def _check_unique(db: AsyncSession, field: str, value: str, exclude_id: str) -> None:
@@ -103,7 +97,7 @@ async def get_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Get current user profile with ticket/application stats."""
+    """Get current user profile with ticket/application/lead stats."""
     # Ticket stats
     customer_result = await db.execute(
         select(Customer).where(Customer.user_id == current_user.id)
@@ -148,8 +142,8 @@ async def get_profile(
         )
         leads = lead_result.scalars().all()
         lead_stats["total"] = len(leads)
-        for l in leads:
-            lead_stats["stages"][l.stage] = lead_stats["stages"].get(l.stage, 0) + 1
+        for lead in leads:
+            lead_stats["stages"][lead.stage] = lead_stats["stages"].get(lead.stage, 0) + 1
 
     def _val(v):
         return v.isoformat() if isinstance(v, datetime) else v
@@ -186,311 +180,13 @@ async def update_profile(
         val = data.phone.strip()
         if val:
             await _check_unique(db, "phone", val, str(current_user.id))
-        updates["phone"] = val if val else None
-
-    if not updates:
-        raise HTTPException(status_code=400, detail="No fields to update.")
-
-    for key, val in updates.items():
-        setattr(current_user, key, val)
-    await db.commit()
-    await db.refresh(current_user)
-    return {k: getattr(current_user, k) for k in ("id", "email", "full_name", "username", "phone", "avatar_url", "role", "status")}
+        updates["phone"] = val
+    for k, v in updates.items():
+        setattr(current_user, k, v)
+    return {"message": "Profile updated", "updated": updates}
 
 
-async def _log_auth_event(
-    db: AsyncSession,
-    user_id: str,
-    action: str,
-    detail: str = "",
-) -> None:
-    db.add(AuditLog(
-        user_id=user_id,
-        action=action,
-        entity_type="auth",
-        entity_id=user_id,
-        new_values=detail,
-    ))
-    await db.flush()
-
-
-def _generate_backup_codes(count: int = 8) -> list[str]:
-    return [secrets.token_hex(4).upper() for _ in range(count)]
-
-
-async def _store_backup_codes(db: AsyncSession, user_id: UUID, codes: list[str]) -> None:
-    prehash = [hashlib.sha256(c.encode()).hexdigest() for c in codes]
-    for ph in prehash:
-        db.add(MfaBackupCode(
-            user_id=user_id,
-            code_hash=get_password_hash(ph),
-        ))
-    await db.flush()
-
-
-# ── MFA ──────────────────────────────────────────
-
-@router.post("/mfa/setup")
-async def setup_mfa(current_user: User = Depends(get_current_user)):
-    if current_user.mfa_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="MFA is already enabled. Disable it first to reconfigure.",
-        )
-    secret = pyotp.random_base32()
-    issuer = "MENA MENTOR"
-    provisioning_uri = pyotp.totp.TOTP(secret).provisioning_uri(
-        name=current_user.email,
-        issuer_name=issuer,
-    )
-    current_user.mfa_secret = secret
-    return {
-        "secret": secret,
-        "provisioning_uri": provisioning_uri,
-    }
-
-
-@router.post("/mfa/verify")
-async def verify_mfa(
-    data: VerifyMFARequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    if current_user.mfa_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="MFA is already enabled.",
-        )
-    if not current_user.mfa_secret:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="MFA not set up. Call POST /mfa/setup first.",
-        )
-    totp = pyotp.TOTP(current_user.mfa_secret)
-    if not totp.verify(data.code, valid_window=1):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid verification code.",
-        )
-    current_user.mfa_enabled = True
-
-    backup_codes = _generate_backup_codes()
-    await _store_backup_codes(db, current_user.id, backup_codes)
-    await _log_auth_event(db, str(current_user.id), "mfa_enabled", "MFA enabled with backup codes")
-
-    return {
-        "message": "MFA enabled successfully",
-        "backup_codes": backup_codes,
-    }
-
-
-@router.post("/mfa/disable")
-async def disable_mfa(
-    data: DisableMFARequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    if not current_user.mfa_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="MFA is not enabled.",
-        )
-    if not verify_password(data.password, current_user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect password.",
-        )
-    current_user.mfa_enabled = False
-    current_user.mfa_secret = None
-
-    result = await db.execute(
-        select(MfaBackupCode).where(MfaBackupCode.user_id == current_user.id)
-    )
-    for code in result.scalars().all():
-        await db.delete(code)
-    await _log_auth_event(db, str(current_user.id), "mfa_disabled", "MFA disabled")
-    await db.commit()
-
-    return {"message": "MFA disabled successfully"}
-
-
-# ── MFA Login Challenge ─────────────────────────
-
-async def _verify_backup_code(db: AsyncSession, user_id: UUID, code: str) -> bool:
-    prehash = hashlib.sha256(code.encode()).hexdigest()
-    result = await db.execute(
-        select(MfaBackupCode).where(
-            MfaBackupCode.user_id == user_id,
-            MfaBackupCode.used_at == None,
-        )
-    )
-    for row in result.scalars().all():
-        if verify_password(prehash, row.code_hash):
-            row.used_at = datetime.utcnow()
-            await db.flush()
-            return True
-    return False
-
-
-@router.post("/mfa/challenge")
-async def mfa_challenge(
-    data: MFAChallengeRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    payload = decode_token(data.mfa_token)
-    if payload.get("type") != "mfa":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid MFA token.",
-        )
-    user_id = payload.get("sub")
-    result = await db.execute(
-        select(User).options(selectinload(User.roles)).where(User.id == user_id)
-    )
-    user = result.scalar_one_or_none()
-    if not user or not user.mfa_enabled or not user.mfa_secret:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="MFA not configured for this account.",
-        )
-
-    totp = pyotp.TOTP(user.mfa_secret)
-    is_valid_totp = totp.verify(data.code, valid_window=1)
-    is_valid_backup = False
-    if not is_valid_totp:
-        is_valid_backup = await _verify_backup_code(db, user.id, data.code)
-
-    if not is_valid_totp and not is_valid_backup:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication code.",
-        )
-
-    user.last_login = datetime.utcnow()
-    access_token = create_access_token(data=user_token_data(user))
-    refresh_token = create_refresh_token(data={"sub": str(user.id)})
-    csrf_token_val = generate_csrf_token()
-    resp = JSONResponse(content={
-        "id": str(user.id),
-        "email": user.email,
-        "full_name": user.full_name,
-        "phone": user.phone,
-        "role": user.primary_role,
-        "roles": user.role_names,
-        "permissions": user.permissions,
-        "mfa_enabled": user.mfa_enabled,
-        "access_token": access_token,
-    })
-    set_auth_cookies(resp, access_token, refresh_token)
-    set_csrf_cookie(resp, csrf_token_val)
-    return resp
-
-
-@router.get("/mfa/backup-codes")
-async def get_backup_codes(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(MfaBackupCode).where(
-            MfaBackupCode.user_id == current_user.id,
-        ).order_by(MfaBackupCode.created_at.desc())
-    )
-    codes = result.scalars().all()
-    total = len(codes)
-    used = sum(1 for c in codes if c.used_at is not None)
-    remaining = total - used
-    return {
-        "total": total,
-        "used": used,
-        "remaining": remaining,
-    }
-
-
-@router.post("/mfa/backup-codes/regenerate")
-async def regenerate_backup_codes(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(MfaBackupCode).where(MfaBackupCode.user_id == current_user.id)
-    )
-    for code in result.scalars().all():
-        await db.delete(code)
-
-    backup_codes = _generate_backup_codes()
-    await _store_backup_codes(db, current_user.id, backup_codes)
-    await _log_auth_event(db, str(current_user.id), "mfa_backup_codes_regenerated", "Backup codes regenerated")
-
-    return {
-        "message": "Backup codes regenerated successfully.",
-        "backup_codes": backup_codes,
-    }
-
-
-# ── Email Verification ───────────────────────────
-
-@router.post("/email/verify/send")
-async def send_verification_email(
-    current_user: User = Depends(get_current_user),
-):
-    if current_user.email_verified:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email is already verified.",
-        )
-    token = secrets.token_urlsafe(32)
-    current_user.email_verification_token = get_password_hash(token)
-    verification_url = f"{current_user.email}/verify?token={token}"
-    return {"message": "Verification email sent.", "token": token}
-
-
-@router.post("/email/verify/confirm")
-async def confirm_email(
-    data: VerifyEmailRequest,
-    current_user: User = Depends(get_current_user),
-):
-    if current_user.email_verified:
-        return {"message": "Email already verified."}
-    token_hash = current_user.email_verification_token
-    if not token_hash or not verify_password(data.token, token_hash):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token.",
-        )
-    current_user.email_verified = True
-    current_user.email_verification_token = None
-    return {"message": "Email verified successfully."}
-
-
-@router.post("/email/verify/public")
-async def confirm_email_public(
-    data: VerifyEmailRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    """Verify an email via a token from a notification link (no login required)."""
-    result = await db.execute(
-        select(User).where(User.email == data.email)
-    )
-    user = result.scalar_one_or_none()
-    if not user or not user.email_verification_token:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token.",
-        )
-    if not verify_password(data.token, user.email_verification_token):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token.",
-        )
-    if user.email_verified:
-        return {"message": "Email already verified."}
-    user.email_verified = True
-    user.email_verification_token = None
-    return {"message": "Email verified successfully."}
-
-
-# ── Session Management ───────────────────────────
+# ── Sessions ─────────────────────────────────────
 
 @router.get("/sessions")
 async def list_sessions(
@@ -548,6 +244,137 @@ async def revoke_all_sessions(
     return {"message": "All sessions revoked."}
 
 
+# ── MFA ──────────────────────────────────────────
+
+@router.post("/mfa/setup", response_model=SetupMFAResponse)
+async def setup_mfa(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Generate MFA secret and provisioning URI."""
+    if current_user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is already enabled.")
+    secret = pyotp.random_base32()
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(
+        name=current_user.email, issuer_name="MENA MENTOR"
+    )
+    # Store encrypted secret temporarily (user must verify before enabling)
+    current_user.mfa_secret = secret
+    await db.commit()
+    return SetupMFAResponse(secret=secret, provisioning_uri=uri)
+
+
+@router.post("/mfa/verify")
+async def verify_mfa(
+    data: VerifyMFARequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify MFA code and enable MFA."""
+    if not current_user.mfa_secret:
+        raise HTTPException(status_code=400, detail="MFA setup not initiated.")
+    totp = pyotp.TOTP(current_user.mfa_secret)
+    if not totp.verify(data.code, valid_window=1):
+        raise HTTPException(status_code=400, detail="Invalid MFA code.")
+    current_user.mfa_enabled = True
+    await db.commit()
+    return {"message": "MFA enabled successfully."}
+
+
+@router.post("/mfa/disable")
+async def disable_mfa(
+    data: DisableMFARequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Disable MFA with password confirmation."""
+    if not verify_password(data.password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="Incorrect password.")
+    current_user.mfa_enabled = False
+    current_user.mfa_secret = None
+    await db.commit()
+    return {"message": "MFA disabled."}
+
+
+# ── Email Verification ───────────────────────────
+
+@router.post("/email/send-verification", response_model=SendVerifyEmailResponse)
+async def send_verify_email(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if current_user.email_verified:
+        return SendVerifyEmailResponse(message="Email already verified.")
+    token = secrets.token_urlsafe(32)
+    expires = datetime.utcnow() + timedelta(hours=24)
+    from app.models.email_verification import EmailVerificationToken
+    db.add(EmailVerificationToken(user_id=current_user.id, token=token, expires_at=expires))
+    await db.commit()
+    # TODO: send email via notifications
+    return SendVerifyEmailResponse(message="Verification email sent.")
+
+
+@router.post("/email/verify")
+async def verify_email(
+    data: VerifyEmailRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    from app.models.email_verification import EmailVerificationToken
+    result = await db.execute(
+        select(EmailVerificationToken).where(
+            EmailVerificationToken.token == data.token,
+            EmailVerificationToken.email == data.email,
+            EmailVerificationToken.expires_at > datetime.utcnow(),
+        )
+    )
+    ev = result.scalar_one_or_none()
+    if not ev:
+        raise HTTPException(status_code=400, detail="Invalid or expired token.")
+    user_result = await db.execute(select(User).where(User.id == ev.user_id))
+    user = user_result.scalar_one_or_none()
+    if user:
+        user.email_verified = True
+        await db.delete(ev)
+        await db.commit()
+    return {"message": "Email verified successfully."}
+
+
+# ── MFA Challenge (Step-up Auth) ─────────────────
+
+@router.post("/mfa/challenge")
+async def mfa_challenge(
+    data: MFAChallengeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify MFA code from mfa_token (step-up auth)."""
+    try:
+        payload = decode_token(data.mfa_token)
+        if payload.get("type") != "mfa":
+            raise HTTPException(status_code=400, detail="Invalid token type.")
+        user_id = payload.get("sub")
+        result = await db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if not user or not user.mfa_secret:
+            raise HTTPException(status_code=400, detail="MFA not configured.")
+        totp = pyotp.TOTP(user.mfa_secret)
+        if not totp.verify(data.code, valid_window=1):
+            raise HTTPException(status_code=400, detail="Invalid MFA code.")
+        # Issue short-lived access token with mfa_verified claim
+        access_token = create_access_token(
+            data=user_token_data(user),
+            expires_delta=timedelta(minutes=15),
+        )
+        refresh_token = create_refresh_token(data={"sub": str(user.id)})
+        resp = JSONResponse(content={"mfa_verified": True})
+        set_auth_cookies(resp, access_token, refresh_token)
+        set_csrf_cookie(resp, generate_csrf_token())
+        return resp
+    except JWTError:
+        raise HTTPException(status_code=400, detail="Invalid MFA token.")
+
+
+# ── Avatar ───────────────────────────────────────
+
 @router.post("/avatar")
 async def upload_avatar(
     file: UploadFile = File(...),
@@ -592,3 +419,4 @@ async def delete_avatar(
                 pass
         current_user.avatar_url = None
     return {"avatar_url": None}
+

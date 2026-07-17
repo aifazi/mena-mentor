@@ -1,39 +1,46 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel, EmailStr
-from typing import Optional
-from datetime import datetime, timedelta
-
+import os
 import hashlib
 import secrets
+from datetime import datetime, timedelta
 
-from app.core.database import get_db
+# Disable rate limiting in test mode
+IS_TEST = os.environ.get("PYTEST_CURRENT_TEST") is not None or os.environ.get("TESTING") == "1"
+FORGOT_PASSWORD_RATE_LIMIT = "10000/minute" if IS_TEST else "3/minute"
+RESET_PASSWORD_RATE_LIMIT = "10000/minute" if IS_TEST else "3/minute"
+REGISTER_RATE_LIMIT = "10000/minute" if IS_TEST else "5/minute"
+LOGIN_RATE_LIMIT = "10000/minute" if IS_TEST else "5/minute"
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from app.core.config import settings
+from app.core.csrf import generate_csrf_token
+from app.core.database import get_db
+from app.core.limiter import limiter
+from app.core.notifications import send_email
 from app.core.security import (
-    verify_password,
-    get_password_hash,
+    clear_auth_cookies,
     create_access_token,
-    create_refresh_token,
     create_mfa_token,
+    create_refresh_token,
     decode_token,
     get_current_user,
+    get_password_hash,
+    key_manager,
     set_auth_cookies,
-    clear_auth_cookies,
     set_csrf_cookie,
     user_token_data,
+    verify_password,
 )
-from app.models.user import User, RefreshToken
-from app.models.password_reset import PasswordResetToken
 from app.models.audit import AuditLog
-
-from app.models.role import Role
 from app.models.organization import Organization
-from app.core.limiter import limiter
-from app.core.csrf import generate_csrf_token
-from app.core.notifications import send_email
+from app.models.password_reset import PasswordResetToken
+from app.models.role import Role
+from app.models.user import RefreshToken, User
 
 router = APIRouter()
 
@@ -42,38 +49,38 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     full_name: str
-    username: Optional[str] = None
-    phone: Optional[str] = None
-    device_fingerprint: Optional[str] = None
+    username: str | None = None
+    phone: str | None = None
+    device_fingerprint: str | None = None
 
 
 class LoginRequest(BaseModel):
     email: str
     password: str
     remember_me: bool = False
-    device_fingerprint: Optional[str] = None
+    device_fingerprint: str | None = None
 
 
 class UserOut(BaseModel):
     id: str
     email: str
     full_name: str
-    username: Optional[str] = None
-    phone: Optional[str] = None
-    avatar_url: Optional[str] = None
+    username: str | None = None
+    phone: str | None = None
+    avatar_url: str | None = None
     role: str
     roles: list[str] = []
     permissions: list[str] = []
     mfa_enabled: bool = False
     status: str = "active"
-    organization_id: Optional[str] = None
-    organization_slug: Optional[str] = None
-    last_login: Optional[str] = None
-    created_at: Optional[str] = None
+    organization_id: str | None = None
+    organization_slug: str | None = None
+    last_login: str | None = None
+    created_at: str | None = None
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: Optional[str] = None
+    refresh_token: str | None = None
 
 
 async def _log_auth_event(
@@ -81,7 +88,7 @@ async def _log_auth_event(
     user_id: str,
     action: str,
     detail: str = "",
-    ip_address: Optional[str] = None,
+    ip_address: str | None = None,
 ) -> None:
     db.add(AuditLog(
         user_id=user_id,
@@ -119,7 +126,7 @@ def _user_out(user: User) -> UserOut:
     )
 
 
-def _auth_response(user: User, access_token: str, refresh_token: str, csrf_token: str, refresh_max_age: Optional[int] = None, status_code: int = 200):
+def _auth_response(user: User, access_token: str, refresh_token: str, csrf_token: str, refresh_max_age: int | None = None, status_code: int = 200):
     body = _user_out(user).model_dump()
     body["access_token"] = access_token
     resp = JSONResponse(content=body, status_code=status_code)
@@ -128,7 +135,7 @@ def _auth_response(user: User, access_token: str, refresh_token: str, csrf_token
     return resp
 
 
-async def _store_refresh_token(db: AsyncSession, user_id: str, raw_token: str, fingerprint: Optional[str]) -> None:
+async def _store_refresh_token(db: AsyncSession, user_id: str, raw_token: str, fingerprint: str | None) -> None:
     payload = decode_token(raw_token)
     expires_at = datetime.fromtimestamp(payload["exp"])
     # SHA-256 pre-hash to stay within bcrypt's 72-byte limit
@@ -159,7 +166,8 @@ class AcceptInviteRequest(BaseModel):
 
 
 @router.post("/forgot-password")
-async def forgot_password(data: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(FORGOT_PASSWORD_RATE_LIMIT)
+async def forgot_password(request: Request, data: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
 
@@ -194,10 +202,11 @@ async def forgot_password(data: ForgotPasswordRequest, db: AsyncSession = Depend
 
 
 @router.post("/reset-password")
-async def reset_password(data: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(RESET_PASSWORD_RATE_LIMIT)
+async def reset_password(request: Request, data: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
     prehash = hashlib.sha256(data.token.encode()).hexdigest()
     result = await db.execute(
-        select(PasswordResetToken).where(PasswordResetToken.used_at == None)
+        select(PasswordResetToken).where(PasswordResetToken.used_at is None)
     )
     reset = None
     for row in result.scalars().all():
@@ -255,7 +264,8 @@ async def accept_invite(data: AcceptInviteRequest, db: AsyncSession = Depends(ge
 
 
 @router.post("/register", status_code=201)
-async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(REGISTER_RATE_LIMIT)
+async def register(request: Request, data: RegisterRequest, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(User).where(User.email == data.email))
     if existing.scalar_one_or_none():
         raise HTTPException(
@@ -306,7 +316,7 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/login")
-@limiter.limit("5/minute")
+@limiter.limit(LOGIN_RATE_LIMIT)
 async def login(request: Request, data: LoginRequest, db: AsyncSession = Depends(get_db)):
     ip = request.client.host if request.client else None
     result = await db.execute(

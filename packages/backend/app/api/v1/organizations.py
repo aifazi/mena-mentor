@@ -1,19 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, delete as sa_delete
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
 from uuid import UUID
-from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_permission, require_role, get_current_user
 from app.core.permissions import ALL_PERMISSIONS
-from app.models.user import User
-from app.models.organization import Organization, Module, OrganizationModule
-from app.models.role import Role, user_roles
+from app.core.security import get_current_user, require_permission, require_role
 from app.models.employee import Employee
+from app.models.organization import Module, Organization, OrganizationModule
+from app.models.role import Role, user_roles
+from app.models.user import User
 from app.modules.registry import registry
 
 router = APIRouter()
@@ -23,26 +23,26 @@ class OrganizationOut(BaseModel):
     id: str
     name: str
     slug: str
-    logo_url: Optional[str] = None
+    logo_url: str | None = None
     status: str
     member_count: int = 0
     employee_count: int = 0
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    created_at: str | None = None
+    updated_at: str | None = None
 
 
 class OrganizationUpdate(BaseModel):
-    name: Optional[str] = None
-    logo_url: Optional[str] = None
-    settings: Optional[dict] = None
+    name: str | None = None
+    logo_url: str | None = None
+    settings: dict | None = None
 
 
 class ModuleOut(BaseModel):
     id: str
     key: str
     name: str
-    description: Optional[str] = None
-    icon: Optional[str] = None
+    description: str | None = None
+    icon: str | None = None
     enabled: bool = False
     permissions: list[dict] = []
     nav_entries: list[dict] = []
@@ -159,7 +159,7 @@ async def get_organization_modules(
     if not current_user.organization_id:
         raise HTTPException(status_code=404, detail="No organization associated.")
 
-    all_modules = await db.execute(select(Module).where(Module.is_active == True))
+    all_modules = await db.execute(select(Module).where(Module.is_active))
     all_modules = all_modules.scalars().all()
 
     enabled_result = await db.execute(
@@ -208,7 +208,7 @@ async def toggle_organization_module(
                 enabled_keys = await db.execute(
                     select(Module.key).join(OrganizationModule, OrganizationModule.module_id == Module.id).where(
                         OrganizationModule.organization_id == current_user.organization_id,
-                        OrganizationModule.enabled == True,
+                        OrganizationModule.enabled,
                     )
                 )
                 enabled_key_set = set(r[0] for r in enabled_keys.all())
@@ -286,14 +286,14 @@ async def get_organization_member(
 class OrgRoleCreate(BaseModel):
     name: str
     display_name: str
-    description: Optional[str] = None
+    description: str | None = None
     permissions: list[str] = []
 
 
 class OrgRoleUpdate(BaseModel):
-    display_name: Optional[str] = None
-    description: Optional[str] = None
-    permissions: Optional[list[str]] = None
+    display_name: str | None = None
+    description: str | None = None
+    permissions: list[str] | None = None
 
 
 def _role_out(r: Role) -> dict:
@@ -319,7 +319,7 @@ async def list_org_roles(
         raise HTTPException(status_code=404, detail="No organization associated.")
     result = await db.execute(
         select(Role).where(
-            (Role.organization_id == current_user.organization_id) | (Role.is_system == True)
+            (Role.organization_id == current_user.organization_id) | (Role.is_system)
         ).order_by(Role.is_system.desc(), Role.name)
     )
     return [_role_out(r) for r in result.scalars().all()]
@@ -349,7 +349,7 @@ async def set_member_roles(
     role_result = await db.execute(
         select(Role).where(
             Role.name.in_(data.roles),
-            (Role.organization_id == current_user.organization_id) | (Role.is_system == True),
+            (Role.organization_id == current_user.organization_id) | (Role.is_system),
         )
     )
     found = role_result.scalars().all()
@@ -400,7 +400,7 @@ async def create_org_role(
     existing = await db.execute(
         select(Role).where(
             Role.name == name,
-            (Role.organization_id == current_user.organization_id) | (Role.is_system == True),
+            (Role.organization_id == current_user.organization_id) | (Role.is_system),
         )
     )
     if existing.scalar_one_or_none():

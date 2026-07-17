@@ -54,7 +54,7 @@ alembic upgrade head
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:3000` and the backend at `http://localhost:8000`.
+The frontend will be available at `http://localhost:3001` and the backend at `http://localhost:8001`.
 
 ## Project Structure
 
@@ -76,8 +76,8 @@ mena-mentor/
 ## API Documentation
 
 Once the backend is running, visit:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+- Swagger UI: `http://localhost:8001/docs`
+- ReDoc: `http://localhost:8001/redoc`
 
 ## Development
 

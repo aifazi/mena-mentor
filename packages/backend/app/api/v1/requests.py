@@ -1,17 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.security import require_permission, get_current_user
-from app.models.user import User
+from app.core.security import get_current_user, require_permission
 from app.models.employee import Employee
-from app.models.request import RequestType, CompanyRequest
+from app.models.request import CompanyRequest, RequestType
+from app.models.user import User
 
 router = APIRouter()
 
@@ -19,8 +19,8 @@ router = APIRouter()
 class RequestTypeOut(BaseModel):
     id: str
     name: str
-    description: Optional[str] = None
-    icon: Optional[str] = None
+    description: str | None = None
+    icon: str | None = None
     approval_chain: list
     requires_attachment: bool
     is_active: bool
@@ -28,35 +28,35 @@ class RequestTypeOut(BaseModel):
 
 class RequestTypeCreate(BaseModel):
     name: str
-    description: Optional[str] = None
-    icon: Optional[str] = None
-    approval_chain: List[str] = []
+    description: str | None = None
+    icon: str | None = None
+    approval_chain: list[str] = []
     requires_attachment: bool = False
 
 
 class CompanyRequestOut(BaseModel):
     id: str
     request_type_id: str
-    request_type_name: Optional[str] = None
+    request_type_name: str | None = None
     employee_id: str
-    employee_name: Optional[str] = None
+    employee_name: str | None = None
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     data: dict
     status: str
     current_step: int
-    approver_id: Optional[str] = None
-    approver_name: Optional[str] = None
-    approver_comment: Optional[str] = None
-    submitted_at: Optional[datetime] = None
-    resolved_at: Optional[datetime] = None
-    created_at: Optional[datetime] = None
+    approver_id: str | None = None
+    approver_name: str | None = None
+    approver_comment: str | None = None
+    submitted_at: datetime | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime | None = None
 
 
 class CompanyRequestCreate(BaseModel):
     request_type_id: UUID
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     data: dict = {}
 
 
@@ -81,7 +81,7 @@ async def list_request_types(
     result = await db.execute(
         select(RequestType).where(
             RequestType.organization_id == current_user.organization_id,
-            RequestType.is_active == True,
+            RequestType.is_active,
         ).order_by(RequestType.name)
     )
     return [_rt_out(rt) for rt in result.scalars().all()]
@@ -129,8 +129,8 @@ async def update_request_type(
 
 @router.get("/list")
 async def list_requests(
-    status: Optional[str] = None,
-    request_type_id: Optional[UUID] = None,
+    status: str | None = None,
+    request_type_id: UUID | None = None,
     skip: int = 0, limit: int = 100,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("requests:view")),
@@ -202,7 +202,7 @@ async def create_request(
 
 @router.put("/list/{req_id}/approve")
 async def approve_request(
-    req_id: UUID, comment: Optional[str] = Query(None),
+    req_id: UUID, comment: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("requests:manage")),
 ):
@@ -239,7 +239,7 @@ async def approve_request(
 
 @router.put("/list/{req_id}/reject")
 async def reject_request(
-    req_id: UUID, comment: Optional[str] = Query(None),
+    req_id: UUID, comment: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("requests:manage")),
 ):

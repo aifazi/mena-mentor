@@ -1,30 +1,30 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from pydantic import BaseModel, field_serializer
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, field_serializer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
-from app.models.user import User
+from app.core.security import require_role
+from app.models.customization import PipelineStage
 from app.models.lead import Lead
 from app.models.message import MessageThread, ThreadParticipant
-from app.models.customization import PipelineStage
+from app.models.user import User
 
 router = APIRouter()
 
 
 class LeadListResponse(BaseModel):
     id: UUID
-    contact_name: Optional[str] = None
-    contact_email: Optional[str] = None
-    contact_phone: Optional[str] = None
-    business_activity: Optional[str] = None
+    contact_name: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    business_activity: str | None = None
     stage: str
     source: str
-    assigned_consultant_id: Optional[UUID] = None
+    assigned_consultant_id: UUID | None = None
     created_at: datetime
 
     class Config:
@@ -35,7 +35,7 @@ class LeadListResponse(BaseModel):
         return str(v)
 
     @field_serializer("assigned_consultant_id")
-    def serialize_assigned_consultant_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_assigned_consultant_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("created_at")
@@ -45,25 +45,25 @@ class LeadListResponse(BaseModel):
 
 class LeadDetailResponse(BaseModel):
     id: UUID
-    customer_id: Optional[UUID] = None
+    customer_id: UUID | None = None
     source: str
     stage: str
     score: int
-    assigned_consultant_id: Optional[UUID] = None
-    tags: Optional[List[str]] = None
-    lost_reason: Optional[str] = None
-    contact_name: Optional[str] = None
-    contact_email: Optional[str] = None
-    contact_phone: Optional[str] = None
-    business_activity: Optional[str] = None
-    nationality: Optional[str] = None
-    preferred_emirate: Optional[str] = None
-    budget_range: Optional[str] = None
-    timeline: Optional[str] = None
-    number_of_shareholders: Optional[int] = None
-    number_of_employees: Optional[int] = None
-    visa_required: Optional[str] = None
-    office_requirement: Optional[str] = None
+    assigned_consultant_id: UUID | None = None
+    tags: list[str] | None = None
+    lost_reason: str | None = None
+    contact_name: str | None = None
+    contact_email: str | None = None
+    contact_phone: str | None = None
+    business_activity: str | None = None
+    nationality: str | None = None
+    preferred_emirate: str | None = None
+    budget_range: str | None = None
+    timeline: str | None = None
+    number_of_shareholders: int | None = None
+    number_of_employees: int | None = None
+    visa_required: str | None = None
+    office_requirement: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -75,11 +75,11 @@ class LeadDetailResponse(BaseModel):
         return str(v)
 
     @field_serializer("customer_id")
-    def serialize_customer_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_customer_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("assigned_consultant_id")
-    def serialize_assigned_consultant_id(self, v: Optional[UUID]) -> Optional[str]:
+    def serialize_assigned_consultant_id(self, v: UUID | None) -> str | None:
         return str(v) if v else None
 
     @field_serializer("created_at")
@@ -104,24 +104,42 @@ DEFAULT_LEAD_STAGES = [
     "proposal_sent", "negotiation", "won", "lost",
 ]
 
-async def get_lead_stages(db: AsyncSession, organization_id: Optional[UUID] = None) -> list:
+async def get_lead_stages(db: AsyncSession, organization_id: UUID | None = None) -> list:
     """Return stages from pipeline_stages or fall back to defaults."""
+    cond = (
+        PipelineStage.organization_id == organization_id
+        if organization_id
+        else PipelineStage.organization_id.is_(None)
+    )
     query = select(PipelineStage).where(
         PipelineStage.entity_type == "lead",
-        PipelineStage.organization_id == organization_id if organization_id else PipelineStage.organization_id.is_(None),
+        cond,
     ).order_by(PipelineStage.order)
     result = await db.execute(query)
     stages = result.scalars().all()
     if stages:
-        return [{"key": s.key, "label": s.label, "color": s.color, "is_terminal": s.is_terminal, "is_default": s.is_default} for s in stages]
-    return [{"key": s, "label": s.replace("_", " ").title(), "color": None, "is_terminal": s in ("won", "lost"), "is_default": s == "new_lead"} for s in DEFAULT_LEAD_STAGES]
+        return [
+            {
+                "key": s.key, "label": s.label, "color": s.color,
+                "is_terminal": s.is_terminal, "is_default": s.is_default,
+            }
+            for s in stages
+        ]
+    return [
+        {
+            "key": s, "label": s.replace("_", " ").title(),
+            "color": None, "is_terminal": s in ("won", "lost"),
+            "is_default": s == "new_lead",
+        }
+        for s in DEFAULT_LEAD_STAGES
+    ]
 
 
-@router.get("/", response_model=List[LeadListResponse])
+@router.get("/", response_model=list[LeadListResponse])
 async def list_leads(
-    stage: Optional[str] = None,
-    assigned_to: Optional[UUID] = None,
-    assigned_team_id: Optional[UUID] = None,
+    stage: str | None = None,
+    assigned_to: UUID | None = None,
+    assigned_team_id: UUID | None = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
@@ -171,8 +189,8 @@ async def get_pipeline(
             leads_result = await db.execute(
                 select(Lead).where(Lead.id.in_(data["lead_ids"]))
             )
-            for l in leads_result.scalars().all():
-                leads_out.append({"id": str(l.id), "source": l.source, "score": l.score})
+            for lead in leads_result.scalars().all():
+                leads_out.append({"id": str(lead.id), "source": lead.source, "score": lead.score})
         pipeline[stage_name] = {"count": data["count"], "leads": leads_out}
 
     return pipeline

@@ -1,11 +1,11 @@
 import uuid
-from datetime import datetime, date
-from sqlalchemy import Column, String, Boolean, Text, DateTime, Date, ForeignKey, Numeric, UniqueConstraint
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
-
 
 ACCOUNT_TYPES = ("asset", "liability", "equity", "revenue", "expense")
 BILL_STATUSES = ("draft", "open", "paid", "overdue", "cancelled")
@@ -15,7 +15,12 @@ class ChartOfAccount(Base):
     __tablename__ = "chart_of_accounts"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     parent_id = Column(UUID(as_uuid=True), ForeignKey("chart_of_accounts.id", ondelete="SET NULL"), nullable=True)
     code = Column(String(20), nullable=False)
     name = Column(String(255), nullable=False)
@@ -38,7 +43,12 @@ class JournalEntry(Base):
     __tablename__ = "journal_entries"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     entry_date = Column(Date, nullable=False, default=date.today)
     reference = Column(String(100), nullable=True, index=True)
     source_type = Column(String(50), nullable=True)
@@ -56,8 +66,18 @@ class JournalEntryLine(Base):
     __tablename__ = "journal_entry_lines"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    journal_entry_id = Column(UUID(as_uuid=True), ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=False, index=True)
-    account_id = Column(UUID(as_uuid=True), ForeignKey("chart_of_accounts.id", ondelete="RESTRICT"), nullable=False, index=True)
+    journal_entry_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("journal_entries.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    account_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("chart_of_accounts.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
     debit = Column(Numeric(14, 2), default=0)
     credit = Column(Numeric(14, 2), default=0)
     dimension_department_id = Column(UUID(as_uuid=True), nullable=True)
@@ -74,7 +94,12 @@ class FiscalPeriod(Base):
     __tablename__ = "fiscal_periods"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     name = Column(String(100), nullable=False)
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
@@ -101,8 +126,18 @@ class ExchangeRate(Base):
     __tablename__ = "exchange_rates"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    from_currency_id = Column(UUID(as_uuid=True), ForeignKey("currencies.id", ondelete="CASCADE"), nullable=False, index=True)
-    to_currency_id = Column(UUID(as_uuid=True), ForeignKey("currencies.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_currency_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("currencies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    to_currency_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("currencies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     rate = Column(Numeric(14, 6), nullable=False)
     date = Column(Date, nullable=False, default=date.today)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -112,7 +147,12 @@ class Vendor(Base):
     __tablename__ = "vendors"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     name = Column(String(255), nullable=False)
     contact_person = Column(String(255), nullable=True)
     email = Column(String(255), nullable=True)
@@ -131,8 +171,18 @@ class Bill(Base):
     __tablename__ = "bills"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
-    vendor_id = Column(UUID(as_uuid=True), ForeignKey("vendors.id", ondelete="RESTRICT"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    vendor_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("vendors.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
     bill_number = Column(String(100), nullable=False)
     bill_date = Column(Date, nullable=False)
     due_date = Column(Date, nullable=False)
@@ -167,8 +217,18 @@ class VendorPayment(Base):
     __tablename__ = "vendor_payments"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
-    bill_id = Column(UUID(as_uuid=True), ForeignKey("bills.id", ondelete="RESTRICT"), nullable=False, index=True)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    bill_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bills.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
     amount = Column(Numeric(14, 2), nullable=False)
     payment_method = Column(String(50), nullable=True)
     reference = Column(String(255), nullable=True)

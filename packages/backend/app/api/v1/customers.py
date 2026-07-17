@@ -1,19 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role, require_permission
-from app.models.user import User
+from app.core.security import get_current_user, require_permission, require_role
+from app.models.application import Application
 from app.models.customer import Customer
 from app.models.employee import Employee
-from app.models.journey import CustomerMilestone, MILESTONES, compute_progress
+from app.models.journey import MILESTONES, CustomerMilestone, compute_progress
 from app.models.lead import Lead
-from app.models.application import Application
+from app.models.user import User
 from app.modules.uae_formation.models.customer_profile import UaeCustomerProfile
 
 router = APIRouter()
@@ -23,11 +23,11 @@ class CustomerResponse(BaseModel):
     id: str
     full_name: str
     email: str
-    phone: Optional[str]
-    nationality: Optional[str]
-    residency_status: Optional[str]
-    account_manager_id: Optional[str] = None
-    account_manager_name: Optional[str] = None
+    phone: str | None
+    nationality: str | None
+    residency_status: str | None
+    account_manager_id: str | None = None
+    account_manager_name: str | None = None
     created_at: str
 
     class Config:
@@ -112,7 +112,7 @@ async def get_customer(
 
 
 class AssignAccountManagerRequest(BaseModel):
-    account_manager_id: Optional[UUID] = None
+    account_manager_id: UUID | None = None
 
 
 @router.put("/{customer_id}/account-manager")
@@ -246,7 +246,7 @@ async def get_customer_progression(
 class MilestoneUpdate(BaseModel):
     milestone_key: str
     is_completed: bool
-    notes: Optional[str] = None
+    notes: str | None = None
 
 
 @router.put("/{customer_id}/progression")

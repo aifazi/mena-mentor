@@ -15,7 +15,7 @@ class TestCsrf:
 class TestRegister:
     @pytest.mark.asyncio
     async def test_register_success(self, client: AsyncClient):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post(
@@ -38,7 +38,7 @@ class TestRegister:
 
     @pytest.mark.asyncio
     async def test_register_duplicate_email(self, client: AsyncClient):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         user = {
@@ -49,7 +49,7 @@ class TestRegister:
         resp1 = await client.post("/api/v1/auth/register", json=user, headers=headers)
         assert resp1.status_code == 201
 
-        csrf2 = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers["X-CSRF-Token"] = client.cookies.get("csrf_token")
         resp2 = await client.post("/api/v1/auth/register", json=user, headers=headers)
         assert resp2.status_code == 409
@@ -57,7 +57,7 @@ class TestRegister:
 
     @pytest.mark.asyncio
     async def test_register_missing_fields(self, client: AsyncClient):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post(
@@ -71,7 +71,7 @@ class TestRegister:
 class TestLogin:
     @pytest.mark.asyncio
     async def test_login_success(self, client: AsyncClient, registered_user: dict):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post(
@@ -89,7 +89,7 @@ class TestLogin:
 
     @pytest.mark.asyncio
     async def test_login_wrong_password(self, client: AsyncClient, registered_user: dict):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post(
@@ -105,7 +105,7 @@ class TestLogin:
 
     @pytest.mark.asyncio
     async def test_login_nonexistent_user(self, client: AsyncClient):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post(
@@ -139,7 +139,7 @@ class TestRefresh:
         token = registered_user["access_token"]
         client.headers.update({"Authorization": f"Bearer {token}"})
 
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
         refresh = await client.post("/api/v1/auth/refresh", headers=headers)
         assert refresh.status_code == 200
@@ -148,7 +148,7 @@ class TestRefresh:
 
     @pytest.mark.asyncio
     async def test_refresh_without_cookie(self, client: AsyncClient):
-        csrf = await client.get("/api/v1/auth/csrf")
+        await client.get("/api/v1/auth/csrf")
         headers = {"X-CSRF-Token": client.cookies.get("csrf_token")}
 
         resp = await client.post("/api/v1/auth/refresh", headers=headers)

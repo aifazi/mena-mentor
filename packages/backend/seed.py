@@ -1,17 +1,31 @@
 """Seed initial data for MENA MENTOR."""
 import asyncio
 import uuid
-import re
-from datetime import datetime, time, date
+from datetime import date, time
+
+from sqlalchemy import select
+
 from app.core.database import AsyncSessionLocal
 from app.core.security import get_password_hash
 from app.models import (
-    User, FreeZone, Service, ConsultantAvailability,
-    NotificationTemplate, Customer, Role, user_roles,
-    Department, Designation, Employee, Organization, Module, OrganizationModule,
-    LeaveType, RequestType, FormDefinition
+    ConsultantAvailability,
+    Customer,
+    Department,
+    Designation,
+    Employee,
+    FormDefinition,
+    FreeZone,
+    LeaveType,
+    Module,
+    NotificationTemplate,
+    Organization,
+    OrganizationModule,
+    RequestType,
+    Role,
+    Service,
+    User,
+    user_roles,
 )
-from sqlalchemy import select
 
 ADMIN_ID = uuid.uuid4()
 CONSULTANT_ID = uuid.uuid4()
@@ -44,7 +58,6 @@ SEED_MODULES = (
 
 async def run_seed(db) -> dict:
     """Execute seed logic against a given DB session. Returns summary dict."""
-    from sqlalchemy import select
     result = {"users": 0, "departments": 0, "designations": 0, "employees": 0,
               "customers": 0, "free_zones": 0, "services": 0, "availability": 0,
               "templates": 0, "organizations": 0, "modules": 0}
@@ -298,9 +311,9 @@ async def seed():
     async with AsyncSessionLocal() as db:
         result = await run_seed(db)
         print("Seed data created successfully!")
-        print(f"   Admin:       admin@uaebizlaunch.com / Admin@123456")
-        print(f"   Consultant:  consultant@uaebizlaunch.com / Consultant@123456")
-        print(f"   Customer:    customer@example.com / Customer@123456")
+        print("   Admin:       admin@uaebizlaunch.com / Admin@123456")
+        print("   Consultant:  consultant@uaebizlaunch.com / Consultant@123456")
+        print("   Customer:    customer@example.com / Customer@123456")
         print(f"   Free Zones:  {result['free_zones']}")
         print(f"   Services:    {result['services']}")
 

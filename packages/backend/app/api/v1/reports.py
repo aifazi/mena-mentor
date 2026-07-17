@@ -1,33 +1,32 @@
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from typing import Optional
-from datetime import datetime, timedelta
 import csv
 import io
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import require_role
-from app.models.user import User
-from app.models.lead import Lead
 from app.models.application import Application
-from app.models.customer import Customer
 from app.models.invoice import Invoice
+from app.models.lead import Lead
 from app.models.task import Task
+from app.models.user import User
 
 router = APIRouter()
 
 
 @router.get("/lead-report")
 async def get_lead_report(
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
     query = select(Lead)
-    
+
     if current_user.organization_id:
         query = query.where(Lead.organization_id == current_user.organization_id)
 
@@ -35,10 +34,10 @@ async def get_lead_report(
         query = query.where(Lead.created_at >= start_date)
     if end_date:
         query = query.where(Lead.created_at <= end_date)
-    
+
     result = await db.execute(query)
     leads = result.scalars().all()
-    
+
     # Group by source
     by_source = {}
     for lead in leads:
@@ -48,7 +47,7 @@ async def get_lead_report(
         by_source[source]["count"] += 1
         if lead.stage == "completed":
             by_source[source]["converted"] += 1
-    
+
     # Group by stage
     by_stage = {}
     for lead in leads:
@@ -56,12 +55,12 @@ async def get_lead_report(
         if stage not in by_stage:
             by_stage[stage] = 0
         by_stage[stage] += 1
-    
+
     # Calculate conversion rate
     total_leads = len(leads)
-    converted_leads = len([l for l in leads if l.stage == "completed"])
+    converted_leads = len([lead for lead in leads if lead.stage == "completed"])
     conversion_rate = (converted_leads / total_leads * 100) if total_leads > 0 else 0
-    
+
     return {
         "total_leads": total_leads,
         "converted_leads": converted_leads,
@@ -73,8 +72,8 @@ async def get_lead_report(
 
 @router.get("/lead-report/export")
 async def export_lead_report(
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     format: str = "csv",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
@@ -88,15 +87,15 @@ async def export_lead_report(
         query = query.where(Lead.created_at >= start_date)
     if end_date:
         query = query.where(Lead.created_at <= end_date)
-    
+
     result = await db.execute(query)
     leads = result.scalars().all()
-    
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(["ID", "Source", "Stage", "Score", "Created At"])
-        
+
         for lead in leads:
             writer.writerow([
                 str(lead.id),
@@ -105,21 +104,21 @@ async def export_lead_report(
                 lead.score,
                 lead.created_at.isoformat(),
             ])
-        
+
         output.seek(0)
         return StreamingResponse(
             iter([output.getvalue()]),
             media_type="text/csv",
             headers={"Content-Disposition": "attachment; filename=lead-report.csv"},
         )
-    
-    return {"leads": [{"id": str(l.id), "source": l.source, "stage": l.stage} for l in leads]}
+
+    return {"leads": [{"id": str(lead.id), "source": lead.source, "stage": lead.stage} for lead in leads]}
 
 
 @router.get("/revenue-report")
 async def get_revenue_report(
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
@@ -167,9 +166,9 @@ async def get_revenue_report(
 
 @router.get("/consultant-performance")
 async def get_consultant_performance(
-    consultant_id: Optional[str] = None,
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
+    consultant_id: str | None = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ):
@@ -191,7 +190,7 @@ async def get_consultant_performance(
             lead_query = lead_query.where(Lead.created_at <= end_date)
         result = await db.execute(lead_query)
         leads = result.scalars().all()
-        lead_ids = [l.id for l in leads]
+        lead_ids = [lead.id for lead in leads]
 
         app_count = 0
         if lead_ids:

@@ -1,15 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from pydantic import BaseModel, field_serializer
-from typing import Optional, List
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, field_serializer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import require_role
-from app.models.user import User
 from app.models.email_log import EmailLog
+from app.models.user import User
 
 router = APIRouter()
 
@@ -19,10 +19,10 @@ class EmailLogResponse(BaseModel):
     to_email: str
     from_email: str
     subject: str
-    body_text: Optional[str] = None
+    body_text: str | None = None
     status: str
     category: str
-    error_message: Optional[str] = None
+    error_message: str | None = None
     created_at: datetime
 
     class Config:
@@ -64,10 +64,10 @@ async def get_email_log_stats(
     return EmailLogStats(total=total, by_category=by_category, by_status=by_status)
 
 
-@router.get("/", response_model=List[EmailLogResponse])
+@router.get("/", response_model=list[EmailLogResponse])
 async def list_email_logs(
-    category: Optional[str] = None,
-    email_status: Optional[str] = Query(None, alias="status"),
+    category: str | None = None,
+    email_status: str | None = Query(None, alias="status"),
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
