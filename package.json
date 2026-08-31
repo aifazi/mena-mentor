@@ -31,9 +31,9 @@
     "@commitlint/config-conventional": "^21.2.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.0.8",
-    "prettier": "^3.9.4",
+    "prettier": "^3.9.6",
     "turbo": "^2.0.0",
-    "typescript": "^5.5.0"
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=20"
